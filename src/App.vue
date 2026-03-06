@@ -1,28 +1,83 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import Header from './components/Header.vue';
-import Drag from './components/Drag.vue'; // Actualizado nombre del componente
+import Sidebar from './components/Sidebar.vue';
+import Drag from './components/Drag.vue';
 
-// Estado para controlar la visibilidad del modal
 const showImportModal = ref(false);
 </script>
 
 <template>
   <div class="app-layout">
-    <Header />
+    <Sidebar />
     
-    <main class="main-content">
-      <div class="actions-bar">
-         <h2>Pipelines</h2>
-         <button @click="showImportModal = true" class="btn-import">
-           + Import Pipeline
-         </button>
-      </div>
+    <div class="main-wrapper">
+      <Header />
       
-      <div class="content-placeholder">
-        <p>Contenido del Dashboard...</p>
-      </div>
-    </main>
+      <main class="main-content">
+        <nav class="breadcrumbs">
+          <span>Simulation Environment</span> &gt; 
+          <span>Overview Archive</span> &gt; 
+          <span>Problem Definition</span> &gt; 
+          <span>Mission Characterization</span> &gt; 
+          <span class="active">Pipelines Design</span>
+        </nav>
+
+        <div class="top-nav">
+          <button class="btn-back">&lt; Back</button>
+          <button class="btn-primary">Overview</button>
+        </div>
+
+        <div class="stepper-container">
+          <div class="step completed">
+            <div class="circle">1</div>
+            <span class="step-label">Problems</span>
+          </div>
+          <div class="step-line"></div>
+          
+          <div class="step completed">
+            <div class="circle">2</div>
+            <span class="step-label">Mission Characterization</span>
+          </div>
+          <div class="step-line"></div>
+          
+          <div class="step active">
+            <div class="circle">3</div>
+            <span class="step-label">Pipelines Design</span>
+          </div>
+        </div>
+
+        <div class="toolbar-section">
+          <p class="description-text"></p>
+          
+          <div class="toolbar-actions">
+            <div class="search-input">
+              <input type="text" placeholder="Search..." />
+              <span class="search-icon"><img src="/public/Search.svg"></span>
+            </div>
+            
+            <div class="action-buttons">
+              <button class="btn-action disabled"><img src="/public/actions/Edit.svg">Edit</button>
+              <button class="btn-action disabled"><img src="/public/actions/Delete.svg">Delete</button>
+              <button class="btn-action disabled"><img src="/public/actions/Duplicate.svg">Duplicate</button>
+              <button class="btn-action disabled"><img src="/public/actions/Export.svg">Export</button>
+              <button class="btn-action text-teal" @click="showImportModal = true"><img src="/public/actions/Import.svg">Import</button>
+              <button class="btn-outline-teal">+ Add</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pipelines-grid">
+          <div class="content-placeholder">
+            <p>Aquí van las Pipelines cards importadas con los JSONs...</p>
+          </div>
+        </div>
+
+        <div class="bottom-actions">
+          <button class="btn-primary">Next</button>
+        </div>
+      </main>
+    </div>
 
     <Teleport to="body">
       <Drag 
@@ -34,63 +89,209 @@ const showImportModal = ref(false);
 </template>
 
 <style scoped>
+/* Layout Base */
 .app-layout {
+  display: flex;
   min-height: 100vh;
-  background-color: #f4f6f8;
+  background-color: #F8FAFB; /* Fondo gris muy clarito de la imagen */
   font-family: 'Roboto', sans-serif;
+}
+
+.main-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1; 
+  overflow-x: hidden;
 }
 
 .main-content {
-  padding: 24px;
-  max-width: 1200px;
-  margin: 0 auto;
+  padding: 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px; /* Separación general entre secciones */
 }
 
-.actions-bar {
+/* Breadcrumbs */
+.breadcrumbs {
+  font-size: 12px;
+  color: #0F92A3;
+  margin-bottom: 8px;
+}
+.breadcrumbs span:not(.active) {
+  cursor: pointer;
+}
+.breadcrumbs .active {
+  color: #334155;
+}
+
+/* Nav Superior */
+.top-nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
 }
 
-.actions-bar h2 {
-  font-size: 20px;
-  color: #181A1C;
-  font-weight: 600;
-  margin: 0;
-}
-
-/* --- NUEVO ESTILO DEL BOTÓN (Igual que Figma) --- */
-.btn-import {
-  display: flex;
-  padding: 8px 16px; /* Un pelín más ancho que el del modal para destacar */
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-
-  background-color: #0F92A3; /* Mismo Teal que el modal */
-  border: 1px solid #0F92A3;
-  border-radius: 6px; /* Mismo radio */
-  
-  color: white;
-  font-family: 'Roboto', sans-serif;
-  font-size: 14px;
+.btn-back {
+  background: none;
+  border: none;
+  color: #0F92A3;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.2s;
+  padding: 0;
+  font-size: 14px;
 }
 
-.btn-import:hover {
-  background-color: #0d7a8a; /* Efecto hover consistente */
-  border-color: #0d7a8a;
+/* Stepper */
+.stepper-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 10px 0 20px 0;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0F92A3; /* Color por defecto (completados y activo) */
+  font-weight: 500;
+}
+
+.step-line {
+  flex-grow: 1;
+  height: 1px;
+  background-color: #CBD5E1;
+  margin: 0 16px;
+}
+
+.circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: #0F92A3;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+/* Toolbar (Texto y Acciones) */
+.toolbar-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.description-text {
+  font-size: 13px;
+  color: #334155;
+  margin: 0;
+  max-width: 60%;
+  line-height: 1.5;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.search-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-input input {
+  padding: 6px 30px 6px 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  font-size: 13px;
+  width: 200px;
+}
+
+.search-icon {
+  position: absolute;
+  right: 8px;
+  font-size: 12px;
+  color: #94A3B8;
+}
+
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-action {
+  background: none;
+  border: none;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-action.disabled {
+  color: #CBD5E1;
+  cursor: not-allowed;
+}
+
+.text-teal {
+  color: #0F92A3;
+  font-weight: 500;
+}
+
+/* Botones Principales (Primary y Outline) */
+.btn-primary {
+  background-color: #0F92A3;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.btn-outline-teal {
+  background: white;
+  color: #0F92A3;
+  border: 1px solid #0F92A3;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* Contenedor de las Tarjetas */
+.pipelines-grid {
+  flex-grow: 1; /* Ocupa el espacio restante */
+  min-height: 300px;
 }
 
 .content-placeholder {
-  border: 1px dashed #ccc;
+  border: 1px dashed #CBD5E1;
   padding: 40px;
   text-align: center;
-  color: #999;
-  background: white;
+  color: #94A3B8;
+  background: transparent;
   border-radius: 8px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Acciones Inferiores */
+.bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 </style>
