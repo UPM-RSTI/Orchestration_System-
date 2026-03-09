@@ -1,0 +1,209 @@
+[
+  {
+    "pipeline_id": "PIPE-SILENTNODE-001",
+    "pipeline_description": "Baseline Risk Assessment DAG.",
+    "mission_characterization_id": "MC-SILENTNODE-2025-001",
+    "classification_level": "top_secret",
+    "pipeline_execution_mode": "deterministic",
+    "pipeline_status": "validated",
+    "results_summary": "Identified top 3 mission-critical vulnerabilities: C2 relay authentication weakness, shared sensor credentials, and unencrypted radio backup exposure.",
+    "metadata": {
+      "tags": ["cyber_ISR", "risk_assessment", "exposure_simulation"],
+      "notes": "",
+      "created_at": "2025-01-01T12:30:00Z",
+      "updated_at": "2025-01-04T09:10:00Z",
+      "created_by": "user-001",
+      "last_validated_at": null
+    },
+    "pipeline_input": {
+      "initial_conditions_id": "INITCOND-MC-2025-001",
+      "initial_conditions_targets": ["NODE-CYBER-ISR-01"],
+      "initial_metadata": {
+        "mission_phase": "pre-deployment",
+        "system_profile": "SYS-STATE-2025-A"
+      }
+    },
+    "pipeline_nodes": [
+      {
+        "node_id": "NODE-CYBER-ISR-01",
+        "node_name": "Cyber ISR",
+        "node_type": "cyber_isr",
+        "model_version": "1.4.2",
+        "model_description": "Normalize sensor/telemetry and intelligence feeds.",
+        "node_parameters": {
+          "signal_sources": ["network_telemetry", "sensor_nodes"],
+          "use_external_feeds": true,
+          "feed_confidence_multiplier": 1.1,
+          "cross_correlation_depth": "medium",
+          "confidence_minimum": 0.55
+        },
+        "node_execution_settings": {
+          "execution_mode": "single_run",
+          "duration_hours": 1,
+          "human_intervention": "fully_automated"
+        },
+        "node_output_configuration": {
+          "variables": ["n_detected_anomalies", "intel_signal_score"],
+          "visualization_preferences": ["timeline", "heatmap"]
+        }
+      },
+      {
+        "node_id": "NODE-THREATGEN-01",
+        "node_name": "Threat Generation",
+        "node_type": "threat_gen",
+        "model_version": "3.2.0",
+        "model_description": "Produce candidate threat scenarios (attackers, TTPs).",
+        "node_parameters": {
+          "adversary_profiles": "insider",
+          "threat_model": "advanced",
+          "scenario_granularity": "fine",
+          "max_attack_steps": 5,
+          "complexity_factor": 4
+        },
+        "node_execution_settings": {
+          "execution_mode": "monte_carlo",
+          "simulation_runs": 500,
+          "duration_hours": 1,
+          "human_intervention": "full_human_supervision"
+        },
+        "node_output_configuration": {
+          "variables": ["threat_vector_score", "scenario_probability_pct"],
+          "visualization_preferences": ["heatmap", "timeline", "graph"]
+        }
+      },
+      {
+        "node_id": "NODE-RISKASSESS-01",
+        "node_name": "Risk Assessment",
+        "node_type": "risk_assess",
+        "model_version": "2.8.5",
+        "model_description": "Compute probability, impact, MoS decrement per mission objective.",
+        "node_parameters": {
+          "confidentiality": 0.1,
+          "integrity": 0.1,
+          "availability": 0.1,
+          "priority": 0.1,
+          "status": 0.1
+        },
+        "node_execution_settings": {
+          "execution_mode": "single_run",
+          "duration_hours": 1,
+          "human_intervention": "fully_automated"
+        },
+        "node_output_configuration": {
+          "variables": ["risk_score", "mission_degradation_pct"],
+          "visualization_preferences": ["heatmap", "timeline", "graph"]
+        }
+      },
+      {
+        "node_id": "NODE-EXPOSURE-01",
+        "node_name": "Exposure/Propagation Simulation",
+        "node_type": "prop_sim",
+        "model_version": "1.3.5",
+        "model_description": "Simulate lateral movement and mission propagation, compute cumulative mission impact (ΔMoS) per objective.",
+        "node_parameters": {
+          "max_propagation_depth": 6,
+          "result_aggregation_mode": "mean",
+          "include_uncertainty_analysis": true
+        },
+        "node_execution_settings": {
+          "execution_mode": "monte_carlo",
+          "simulation_runs": 500,
+          "duration_hours": 2,
+          "human_intervention": "semi_automated"
+        },
+        "node_output_configuration": {
+          "variables": ["mission_degradation_pct", "exposure_score", "top_affected_assets", "impact_distribution"],
+          "visualization_preferences": ["heatmap", "timeline", "graph"]
+        }
+      }
+    ],
+    "pipeline_connections": [
+      {
+        "connection_id": "CONN-000",
+        "source_node_id": "INITIAL_CONDITIONS",
+        "source_output": "initial_conditions_data",
+        "target_node_id": "NODE-CYBER-ISR-01",
+        "target_input": "initial_state"
+      },
+      {
+        "connection_id": "CONN-001",
+        "source_node_id": "NODE-CYBER-ISR-01",
+        "source_output": "intel_signal_score",
+        "target_node_id": "NODE-THREATGEN-01",
+        "target_input": "threat_signals"
+      },
+      {
+        "connection_id": "CONN-002",
+        "source_node_id": "NODE-THREATGEN-01",
+        "source_output": "scenario_probability_pct",
+        "target_node_id": "NODE-RISKASSESS-01",
+        "target_input": "threat_scenarios"
+      },
+      {
+        "connection_id": "CONN-003",
+        "source_node_id": "NODE-RISKASSESS-01",
+        "source_output": "risk_score",
+        "target_node_id": "NODE-EXPOSURE-01",
+        "target_input": "initial_risk_score"
+      }
+    ]
+  },
+  {
+    "pipeline_id": "PIPE-SILENTNODE-002",
+    "pipeline_description": "Alternative 1 - Sensor Isolation Simulation",
+    "mission_characterization_id": "MC-SILENTNODE-2025-01(ALT-BM-001)",
+    "classification_level": "secret",
+    "pipeline_execution_mode": "probabilistic",
+    "pipeline_status": "tested",
+    "results_summary": "Propagation reduced by 25%, but slower threat detection due to limited sensor communication.",
+    "metadata": {
+      "tags": ["sensor_isolation", "probabilistic"],
+      "notes": "",
+      "created_at": "2025-01-02T10:00:00Z",
+      "updated_at": "2025-01-04T11:00:00Z",
+      "created_by": "user-002",
+      "last_validated_at": null
+    },
+    "pipeline_input": {
+      "initial_conditions_id": "INITCOND-MC-2025-002",
+      "initial_conditions_targets": ["NODE-CYBER-ISR-02"],
+      "initial_metadata": {
+        "mission_phase": "deployment",
+        "system_profile": "SYS-STATE-2025-B"
+      }
+    },
+    "pipeline_nodes": [
+      {
+        "node_id": "NODE-CYBER-ISR-02",
+        "node_name": "Cyber ISR",
+        "node_type": "cyber_isr",
+        "model_version": "1.4.2",
+        "model_description": "Sensor feeds.",
+        "node_parameters": {},
+        "node_execution_settings": {},
+        "node_output_configuration": {}
+      },
+      {
+        "node_id": "NODE-THREATGEN-02",
+        "node_name": "Mission Risk Assessment",
+        "node_type": "threat_gen",
+        "model_version": "3.2.0",
+        "model_description": "Threat scenarios.",
+        "node_parameters": {},
+        "node_execution_settings": {},
+        "node_output_configuration": {}
+      },
+      {
+        "node_id": "NODE-RISKASSESS-02",
+        "node_name": "Risk Heatmap",
+        "node_type": "risk_assess",
+        "model_version": "2.8.5",
+        "model_description": "Risk assessment.",
+        "node_parameters": {},
+        "node_execution_settings": {},
+        "node_output_configuration": {}
+      }
+    ],
+    "pipeline_connections": []
+  }
+]

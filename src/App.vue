@@ -3,6 +3,10 @@ import { ref } from 'vue';
 import Header from './components/Header.vue';
 import Sidebar from './components/Sidebar.vue';
 import Drag from './components/Drag.vue';
+import PipelineCard from './components/PipelineCard.vue';
+
+// Importamos el JSON directamente (Ajusta la ruta si no lo guardaste en assets)
+import pipelinesData from './assets/pipelines.json';
 
 const showImportModal = ref(false);
 </script>
@@ -68,9 +72,11 @@ const showImportModal = ref(false);
         </div>
 
         <div class="pipelines-grid">
-          <div class="content-placeholder">
-            <p>Aquí van las Pipelines cards importadas con los JSONs...</p>
-          </div>
+          <PipelineCard 
+            v-for="pipeline in pipelinesData" 
+            :key="pipeline.pipeline_id" 
+            :pipeline="pipeline" 
+          />
         </div>
 
         <div class="bottom-actions">
@@ -93,7 +99,7 @@ const showImportModal = ref(false);
 .app-layout {
   display: flex;
   min-height: 100vh;
-  background-color: #F8FAFB; /* Fondo gris muy clarito de la imagen */
+  background-color: #F8FAFB; 
   font-family: 'Roboto', sans-serif;
 }
 
@@ -108,7 +114,7 @@ const showImportModal = ref(false);
   padding: 16px 32px;
   display: flex;
   flex-direction: column;
-  gap: 20px; /* Separación general entre secciones */
+  gap: 20px; 
 }
 
 /* Breadcrumbs */
@@ -154,7 +160,7 @@ const showImportModal = ref(false);
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #0F92A3; /* Color por defecto (completados y activo) */
+  color: #0F92A3; 
   font-weight: 500;
 }
 
@@ -218,6 +224,8 @@ const showImportModal = ref(false);
   right: 8px;
   font-size: 12px;
   color: #94A3B8;
+  display: flex;
+  align-items: center;
 }
 
 .action-buttons {
@@ -246,7 +254,7 @@ const showImportModal = ref(false);
   font-weight: 500;
 }
 
-/* Botones Principales (Primary y Outline) */
+/* Botones Principales */
 .btn-primary {
   background-color: #0F92A3;
   color: white;
@@ -269,23 +277,14 @@ const showImportModal = ref(false);
   cursor: pointer;
 }
 
-/* Contenedor de las Tarjetas */
+/* Contenedor de las Tarjetas Modificado a Grid */
 .pipelines-grid {
-  flex-grow: 1; /* Ocupa el espacio restante */
+  display: grid;
+  grid-template-columns: repeat(3, 1fr); /* Crea 3 columnas de igual ancho */
+  gap: 24px; /* Espacio entre las tarjetas */
+  width: 100%;
+  flex-grow: 1; 
   min-height: 300px;
-}
-
-.content-placeholder {
-  border: 1px dashed #CBD5E1;
-  padding: 40px;
-  text-align: center;
-  color: #94A3B8;
-  background: transparent;
-  border-radius: 8px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* Acciones Inferiores */
