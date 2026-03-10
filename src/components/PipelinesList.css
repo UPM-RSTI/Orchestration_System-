@@ -208,3 +208,63 @@
   margin-top: auto; 
   padding-top: 24px;
 }
+
+/* --- TOAST DE ÉXITO (POP-UP GLOBAL) --- */
+.success-toast {
+  position: fixed;
+  top: 80px; /* Lo bajamos un poco para que no tape el Header (ajusta este número si tu header es más alto) */
+  right: 24px;
+  background: white;
+  border: 1px solid #84CC16;
+  border-radius: 4px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  min-width: 300px;
+  z-index: 9999;
+  font-family: 'Roboto', sans-serif;
+}
+
+.toast-icon {
+  margin-top: 2px;
+}
+
+.toast-content h4 {
+  margin: 0 0 4px 0;
+  color: #65A30D; 
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.toast-content p {
+  margin: 0;
+  color: #334155;
+  font-size: 13px;
+}
+
+.toast-close {
+  background: none;
+  border: none;
+  color: #64748B;
+  font-size: 16px;
+  cursor: pointer;
+  margin-left: auto;
+  padding: 0;
+}
+
+.toast-close:hover {
+  color: #0F172A;
+}
+
+/* Animación de entrada y salida */
+.toast-slide-enter-active,
+.toast-slide-leave-active {
+  transition: all 0.3s ease;
+}
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateX(30px);
+}

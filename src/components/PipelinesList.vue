@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { useRouter } from 'vue-router'; // <-- Importamos el router
+import { useRouter } from 'vue-router'; 
 import Drag from './Drag.vue';
 import PipelineCard from './PipelineCard.vue';
-import pipelinesData from '../assets/pipelines.json'; // Ojo a la ruta del JSON
+import pipelinesData from '../assets/pipelines.json'; 
 
-const router = useRouter(); // Inicializamos el router
+const router = useRouter(); 
+
+// Convertimos el JSON en una lista reactiva
+const pipelinesList = ref([...pipelinesData]);
 
 const showImportModal = ref(false);
 const searchQuery = ref('');
 const selectedPipelineId = ref<string | null>(null);
 
+// Estado para controlar el Toast (pop-up dinámico)
+const showToast = ref(false);
+const toastPipelineId = ref('');
+const toastAction = ref(''); // Guardará "duplicated" o "deleted"
+
+// Filtramos sobre la variable reactiva
 const filteredPipelines = computed(() => {
-  if (!searchQuery.value) return pipelinesData;
+  if (!searchQuery.value) return pipelinesList.value;
   const query = searchQuery.value.toLowerCase();
-  return pipelinesData.filter(pipeline => 
+  return pipelinesList.value.filter(pipeline => 
     pipeline.pipeline_id.toLowerCase().includes(query) ||
     pipeline.pipeline_description?.toLowerCase().includes(query)
   );
@@ -36,8 +45,61 @@ const handleImportClick = () => {
 
 const handleAddClick = () => {
   if (!selectedPipelineId.value) {
-    router.push('/add'); // <-- Navegamos con Vue Router
+    router.push('/add'); 
   }
+};
+
+// LÓGICA PARA DUPLICAR
+const handleDuplicate = () => {
+  if (!selectedPipelineId.value) return;
+
+  const originalPipeline = pipelinesList.value.find(p => p.pipeline_id === selectedPipelineId.value);
+  if (!originalPipeline) return;
+
+  const baseIdMatch = originalPipeline.pipeline_id.match(/^(.*?)(?: \(\d+\))?$/);
+  const baseId = baseIdMatch ? baseIdMatch[1] : originalPipeline.pipeline_id;
+
+  let counter = 1;
+  let newId = `${baseId} (${counter})`;
+  while (pipelinesList.value.some(p => p.pipeline_id === newId)) {
+    counter++;
+    newId = `${baseId} (${counter})`;
+  }
+
+  const newPipeline = JSON.parse(JSON.stringify(originalPipeline));
+  newPipeline.pipeline_id = newId;
+
+  pipelinesList.value.push(newPipeline);
+
+  // Activamos el Pop-Up dinámico para Duplicar
+  toastPipelineId.value = originalPipeline.pipeline_id;
+  toastAction.value = 'duplicated';
+  showToast.value = true;
+
+  setTimeout(() => {
+    showToast.value = false;
+  }, 3500);
+};
+
+// LÓGICA PARA ELIMINAR
+const handleDelete = () => {
+  if (!selectedPipelineId.value) return;
+
+  const isConfirmed = confirm(`Are you sure you want to delete ${selectedPipelineId.value}?`);
+  if (!isConfirmed) return;
+
+  const idToDelete = selectedPipelineId.value;
+  pipelinesList.value = pipelinesList.value.filter(p => p.pipeline_id !== idToDelete);
+  selectedPipelineId.value = null;
+
+  // Activamos el Pop-Up dinámico para Eliminar
+  toastPipelineId.value = idToDelete;
+  toastAction.value = 'deleted';
+  showToast.value = true;
+
+  setTimeout(() => {
+    showToast.value = false;
+  }, 3500);
 };
 </script>
 
@@ -88,12 +150,23 @@ const handleAddClick = () => {
           <button class="btn-action" :class="{ disabled: !selectedPipelineId }">
             <img src="/public/actions/Edit.svg">Edit
           </button>
-          <button class="btn-action" :class="{ disabled: !selectedPipelineId }">
+          
+          <button 
+            class="btn-action" 
+            :class="{ disabled: !selectedPipelineId }"
+            @click="handleDelete"
+           >
             <img src="/public/actions/Delete.svg">Delete
           </button>
-          <button class="btn-action" :class="{ disabled: !selectedPipelineId }">
+          
+          <button 
+            class="btn-action" 
+            :class="{ disabled: !selectedPipelineId }"
+            @click="handleDuplicate"
+          >
             <img src="/public/actions/Duplicate.svg">Duplicate
           </button>
+          
           <button class="btn-action" :class="{ disabled: !selectedPipelineId }">
             <img src="/public/actions/Export.svg">Export
           </button>
@@ -136,6 +209,25 @@ const handleAddClick = () => {
         @close="showImportModal = false" 
       />
     </Teleport>
+
+    <Teleport to="body">
+      <transition name="toast-slide">
+        <div v-if="showToast" class="success-toast">
+          <div class="toast-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#65A30D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+          </div>
+          <div class="toast-content">
+            <h4>Success</h4>
+            <p><strong>{{ toastPipelineId }}</strong> {{ toastAction }}</p>
+          </div>
+          <button class="toast-close" @click="showToast = false">✕</button>
+        </div>
+      </transition>
+    </Teleport>
+
   </div>
 </template>
 
