@@ -5,10 +5,16 @@ const props = defineProps({
   pipeline: {
     type: Object,
     required: true
+  },
+  isSelected: {
+    type: Boolean,
+    default: false
   }
 });
 
-// Función para mapear el estado a una clase de color específica
+// 1. Añadimos defineEmits para crear un evento personalizado
+const emit = defineEmits(['seleccionar']);
+
 const statusClass = computed(() => {
   const status = props.pipeline.pipeline_status.toLowerCase();
   if (status === 'validated') return 'status-validated';
@@ -18,23 +24,25 @@ const statusClass = computed(() => {
   return 'status-default';
 });
 
-// Extraemos un resumen de los modelos para las etiquetas grises
 const modelsList = computed(() => {
   if (!props.pipeline.pipeline_nodes) return [];
-  // Mapeo simple: sacamos el node_type y la versión principal
   return props.pipeline.pipeline_nodes.map((node: any) => {
     const version = node.model_version ? `v${node.model_version.split('.')[0]}` : '';
     const name = node.node_type.replace('_', '');
     return `${name}-${version}`;
-  }).slice(0, 4); // Limitamos a 4 para no romper la tarjeta
+  }).slice(0, 4);
 });
 </script>
 
 <template>
-  <div class="pipeline-card">
+  <div 
+    class="pipeline-card selectable-card"
+    :class="{ 'is-selected': isSelected }"
+    @click="emit('seleccionar')"
+  >
     <div class="card-header">
-      <h3 class="pipeline-id">{{ pipeline.pipeline_id }}</h3>
-      <p class="pipeline-desc">{{ pipeline.pipeline_description }}</p>
+       <h3 class="pipeline-id">{{ pipeline.pipeline_id }}</h3>
+       <p class="pipeline-desc">{{ pipeline.pipeline_description }}</p>
     </div>
 
     <div class="card-meta">
@@ -103,6 +111,23 @@ const modelsList = computed(() => {
   gap: 16px;
   font-family: 'Roboto', sans-serif;
 }
+
+/* --- NUEVOS ESTILOS DE SELECCIÓN --- */
+.selectable-card {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.selectable-card:hover {
+  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.08); 
+}
+
+.is-selected {
+  border-color: #0F92A3 !important; 
+  box-shadow: 0px 0px 0px 1px #0F92A3; 
+  background-color: #F0FBFC; 
+}
+/* --------------------------------- */
 
 .pipeline-id {
   font-size: 16px;
@@ -203,7 +228,7 @@ const modelsList = computed(() => {
 .card-dag {
   display: flex;
   align-items: center;
-  margin-top: auto; /* Empuja el DAG al fondo de la tarjeta */
+  margin-top: auto; 
   padding-top: 10px;
 }
 
