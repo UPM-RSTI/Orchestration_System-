@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Header from './components/Header.vue';
 import Sidebar from './components/Sidebar.vue';
+import PipelinesList from './components/PipelinesList.vue';
 </script>
 
 <template>
@@ -11,7 +12,7 @@ import Sidebar from './components/Sidebar.vue';
       <Header />
       
       <main class="main-content">
-        <router-view></router-view> 
+        <router-view></router-view>
       </main>
     </div>
   </div>

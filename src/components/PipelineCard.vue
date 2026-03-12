@@ -12,11 +12,10 @@ const props = defineProps({
   }
 });
 
-// 1. Añadimos defineEmits para crear un evento personalizado
 const emit = defineEmits(['seleccionar']);
 
 const statusClass = computed(() => {
-  const status = props.pipeline.pipeline_status.toLowerCase();
+  const status = props.pipeline.pipeline_status?.toLowerCase() || 'planned';
   if (status === 'validated') return 'status-validated';
   if (status === 'tested') return 'status-tested';
   if (status === 'planned') return 'status-planned';
@@ -25,12 +24,19 @@ const statusClass = computed(() => {
 });
 
 const modelsList = computed(() => {
-  if (!props.pipeline.pipeline_nodes) return [];
+  if (!props.pipeline?.pipeline_nodes || !Array.isArray(props.pipeline.pipeline_nodes)) return [];
+  
   return props.pipeline.pipeline_nodes.map((node: any) => {
     const version = node.model_version ? `v${node.model_version.split('.')[0]}` : '';
-    const name = node.node_type.replace('_', '');
+    const name = (node.node_type || node.name || 'Unknown').replace('_', '');
     return `${name}-${version}`;
   }).slice(0, 4);
+});
+
+// Computado para sacar los nombres reales para el esquema de abajo (DAG)
+const dagNodes = computed(() => {
+  if (!props.pipeline?.pipeline_nodes || !Array.isArray(props.pipeline.pipeline_nodes)) return [];
+  return props.pipeline.pipeline_nodes.map((node: any) => node.node_name || node.name || 'Unknown');
 });
 </script>
 
@@ -53,7 +59,7 @@ const modelsList = computed(() => {
       <div class="meta-item">
         <span class="meta-label">Execution Mode</span>
         <span class="meta-value" style="text-transform: capitalize;">
-          {{ pipeline.pipeline_execution_mode.replace('_', ' ') }}
+          {{ pipeline.pipeline_execution_mode?.replace('_', ' ') }}
         </span>
       </div>
     </div>
@@ -66,7 +72,7 @@ const modelsList = computed(() => {
           <span class="status-icon" v-else-if="pipeline.pipeline_status === 'tested'">◎</span>
           <span class="status-icon" v-else-if="pipeline.pipeline_status === 'planned'">📅</span>
           <span class="status-icon" v-else>■</span>
-          {{ pipeline.pipeline_status.charAt(0).toUpperCase() + pipeline.pipeline_status.slice(1) }}
+          {{ pipeline.pipeline_status?.charAt(0).toUpperCase() + pipeline.pipeline_status?.slice(1) }}
         </span>
       </div>
       
@@ -82,16 +88,18 @@ const modelsList = computed(() => {
 
     <div class="card-summary">
       <span class="meta-label">Results Summary</span>
-      <p class="summary-text">{{ pipeline.results_summary }}</p>
+      <p class="summary-text">{{ pipeline.results_summary || 'Pending execution...' }}</p>
     </div>
 
     <div class="card-dag">
       <div class="dag-circle"></div>
-      <div class="dag-step" v-for="node in pipeline.pipeline_nodes.slice(0, 3)" :key="node.node_id">
+      
+      <div class="dag-step" v-for="(nodeName, index) in dagNodes.slice(0, 3)" :key="index">
         <span class="dag-arrow">→</span>
-        <div class="dag-box">{{ node.node_name }}</div>
+        <div class="dag-box">{{ nodeName }}</div>
       </div>
-      <div class="dag-step" v-if="pipeline.pipeline_nodes.length > 3">
+      
+      <div class="dag-step" v-if="dagNodes.length > 3">
         <span class="dag-arrow">→</span>
         <div class="dag-box dag-more">...</div>
       </div>
@@ -106,10 +114,31 @@ const modelsList = computed(() => {
   padding: 20px;
   box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.05);
   border: 1px solid #E2E8F0;
+  
+  /* Flexbox interno de la tarjeta */
   display: flex;
   flex-direction: column;
   gap: 16px;
+  
+  /* Forzamos a que ocupe todo el espacio que le da el padre */
+  width: 100%;
+  height: 100%; 
+  box-sizing: border-box;
   font-family: 'Roboto', sans-serif;
+}
+
+.card-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-grow: 1; 
+}
+
+.card-dag {
+  display: flex;
+  align-items: center;
+  margin-top: auto; 
+  padding-top: 16px; 
 }
 
 /* --- NUEVOS ESTILOS DE SELECCIÓN --- */
@@ -215,6 +244,7 @@ const modelsList = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex-grow: 1;
 }
 
 .summary-text {
@@ -229,7 +259,7 @@ const modelsList = computed(() => {
   display: flex;
   align-items: center;
   margin-top: auto; 
-  padding-top: 10px;
+  padding-top: 16px; /* Un poco más de espacio respecto al texto superior */
 }
 
 .dag-circle {
@@ -247,25 +277,29 @@ const modelsList = computed(() => {
 
 .dag-arrow {
   color: #94A3B8;
-  margin: 0 4px;
+  margin: 0 8px; /* Separación perfecta de la flecha */
   font-size: 14px;
 }
 
 .dag-box {
+  background: #FFFFFF;
   border: 1px solid #94A3B8;
   border-radius: 4px;
-  padding: 4px 8px;
+  padding: 6px 12px; /* Un poco más de aire por dentro */
   font-size: 11px;
-  color: #475569;
+  font-weight: 500;
+  color: #334155;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
-  max-width: 100px;
+  max-width: 120px; /* Para que nombres largos no rompan la carta */
+  text-align: center;
 }
 
 .dag-more {
-  padding: 4px;
-  min-width: 24px;
+  padding: 6px 12px;
+  min-width: 32px;
   text-align: center;
+  color: #64748B;
 }
 </style>

@@ -1,11 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import PipelinesList from './components/PipelinesList.vue'; // Crearemos este archivo ahora
+import PipelinesList from './components/PipelinesList.vue'; 
 import AddPipeline from './components/AddPipeline.vue';
 
 const routes = [
   {
     path: '/',
-    name: 'GlobalView',
+    name: 'PipelinesList',
     component: PipelinesList
   },
   {

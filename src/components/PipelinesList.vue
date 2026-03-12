@@ -7,8 +7,12 @@ import pipelinesData from '../assets/pipelines.json';
 
 const router = useRouter(); 
 
-// Convertimos el JSON en una lista reactiva
-const pipelinesList = ref([...pipelinesData]);
+// 1. LEEMOS LA "BASE DE DATOS" FAKE DEL NAVEGADOR
+const savedData = localStorage.getItem('pipelines_db');
+const initialData = savedData ? JSON.parse(savedData) : [...pipelinesData];
+
+// 2. Convertimos la lista en reactiva
+const pipelinesList = ref(initialData);
 
 const showImportModal = ref(false);
 const searchQuery = ref('');
@@ -17,7 +21,12 @@ const selectedPipelineId = ref<string | null>(null);
 // Estado para controlar el Toast (pop-up dinámico)
 const showToast = ref(false);
 const toastPipelineId = ref('');
-const toastAction = ref(''); // Guardará "duplicated" o "deleted"
+const toastAction = ref('');
+
+// Función de ayuda para sincronizar cambios con el navegador
+const syncDatabase = () => {
+  localStorage.setItem('pipelines_db', JSON.stringify(pipelinesList.value));
+};
 
 // Filtramos sobre la variable reactiva
 const filteredPipelines = computed(() => {
@@ -70,15 +79,14 @@ const handleDuplicate = () => {
   newPipeline.pipeline_id = newId;
 
   pipelinesList.value.push(newPipeline);
+  syncDatabase(); // Guardamos en local
 
   // Activamos el Pop-Up dinámico para Duplicar
   toastPipelineId.value = originalPipeline.pipeline_id;
   toastAction.value = 'duplicated';
   showToast.value = true;
 
-  setTimeout(() => {
-    showToast.value = false;
-  }, 3500);
+  setTimeout(() => { showToast.value = false; }, 3500);
 };
 
 // LÓGICA PARA ELIMINAR
@@ -90,6 +98,7 @@ const handleDelete = () => {
 
   const idToDelete = selectedPipelineId.value;
   pipelinesList.value = pipelinesList.value.filter(p => p.pipeline_id !== idToDelete);
+  syncDatabase(); // Guardamos en local
   selectedPipelineId.value = null;
 
   // Activamos el Pop-Up dinámico para Eliminar
@@ -97,9 +106,7 @@ const handleDelete = () => {
   toastAction.value = 'deleted';
   showToast.value = true;
 
-  setTimeout(() => {
-    showToast.value = false;
-  }, 3500);
+  setTimeout(() => { showToast.value = false; }, 3500);
 };
 </script>
 

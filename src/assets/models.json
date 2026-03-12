@@ -1,0 +1,127 @@
+[
+  {
+    "model_id": "cyber_isr",
+    "model_name": "Cyber Intelligence Fusion",
+    "model_description": "Aggregates telemetry, sensors and external intelligence feeds to generate normalized cyber intelligence signals.",
+    "model_version": "1.0.0",
+    "input_data_types": ["time_series", "vector_embedding"],
+    "output_data_types": ["likelihood_scores"],
+    "compatible_input_models": [],
+    "compatible_output_models": ["threat_gen"],
+    "model_parameters": {
+      "use_external_feeds": { "default": 1, "type": "boolean" },
+      "feed_confidence_multiplier": { "default": 1.1, "type": "number" },
+      "confidence_minimum": { "default": 0.55, "type": "number" }
+    }
+  },
+  {
+    "model_id": "threat_gen",
+    "model_name": "Threat Scenario Generator",
+    "model_description": "Generates possible cyber threat scenarios including attacker profiles, tactics and potential attack paths.",
+    "model_version": "1.0.0",
+    "input_data_types": ["likelihood_scores"],
+    "output_data_types": ["probability_distribution"],
+    "compatible_input_models": ["cyber_isr"],
+    "compatible_output_models": ["risk_calc"],
+    "model_parameters": {
+      "max_attack_steps": { "default": 5, "type": "integer" },
+      "complexity_factor": { "default": 4, "type": "integer" }
+    }
+  },
+  {
+    "model_id": "risk_calc",
+    "model_name": "Risk Calculation Engine",
+    "model_description": "Calculates mission risk based on threat likelihood, CIA weighting and vulnerability scoring.",
+    "model_version": "1.0.0",
+    "input_data_types": ["probability_distribution", "cvss_metrics", "cia_weights"],
+    "output_data_types": ["risk_matrix"],
+    "compatible_input_models": ["cyber_isr", "threat_gen", "likelihood_model", "impact_model"],
+    "compatible_output_models": ["prop_sim", "counter_plan", "counter_exec"],
+    "model_parameters": {
+      "confidentiality_weight": { "default": 0.1, "type": "number" },
+      "integrity_weight": { "default": 0.1, "type": "number" },
+      "availability_weight": { "default": 0.1, "type": "number" },
+      "priority_weight": { "default": 0.1, "type": "number" }
+    }
+  },
+  {
+    "model_id": "prop_sim",
+    "model_name": "Attack Propagation Simulator",
+    "model_description": "Simulates lateral movement and propagation effects across mission assets.",
+    "model_version": "1.0.0",
+    "input_data_types": ["risk_matrix", "asset_inventory"],
+    "output_data_types": ["impact_scores"],
+    "compatible_input_models": ["risk_calc"],
+    "compatible_output_models": ["trade_off_opt", "att&ck_viz"],
+    "model_parameters": {
+      "max_propagation_depth": { "default": 6, "type": "integer" },
+      "result_aggregation_mode": { "default": 1, "type": "integer" }
+    }
+  },
+  {
+    "model_id": "counter_plan",
+    "model_name": "Proactive Countermeasure Planner",
+    "model_description": "Evaluates mitigation strategies and estimates their effectiveness against identified risks.",
+    "model_version": "1.0.0",
+    "input_data_types": ["impact_scores"],
+    "output_data_types": ["impact_scores"],
+    "compatible_input_models": ["risk_calc"],
+    "compatible_output_models": ["counter_exec", "trade_off_opt"],
+    "model_parameters": {
+      "effectiveness_weight": { "default": 0.8, "type": "number" }
+    }
+  },
+  {
+    "model_id": "counter_exec",
+    "model_name": "Reactive Countermeasure Executor",
+    "model_description": "Produces recommended reactive actions such as isolation, containment or blocking actions.",
+    "model_version": "1.0.0",
+    "input_data_types": ["impact_scores"],
+    "output_data_types": ["time_series"],
+    "compatible_input_models": ["counter_plan", "risk_calc"],
+    "compatible_output_models": ["impact_viz"],
+    "model_parameters": {
+      "isolation_level": { "default": 0.9, "type": "number" }
+    }
+  },
+  {
+    "model_id": "trade_off_opt",
+    "model_name": "Trade-Off Optimization Engine",
+    "model_description": "Selects optimal countermeasure combinations maximizing mission success under time and resource constraints.",
+    "model_version": "1.0.0",
+    "input_data_types": ["impact_scores"],
+    "output_data_types": ["probability_distribution"],
+    "compatible_input_models": ["prop_sim", "counter_plan"],
+    "compatible_output_models": ["impact_viz"],
+    "model_parameters": {
+      "cost_weight": { "default": 0.5, "type": "number" },
+      "time_weight": { "default": 0.5, "type": "number" }
+    }
+  },
+  {
+    "model_id": "att&ck_viz",
+    "model_name": "ATT&CK Technique Mapper",
+    "model_description": "Maps detected adversary techniques to the MITRE ATT&CK framework and produces visualization datasets.",
+    "model_version": "1.0.0",
+    "input_data_types": ["threat_catalog"],
+    "output_data_types": ["vector_embedding"],
+    "compatible_input_models": ["prop_sim", "threat_gen"],
+    "compatible_output_models": ["impact_viz"],
+    "model_parameters": {
+      "map_depth": { "default": 1.0, "type": "number" }
+    }
+  },
+  {
+    "model_id": "impact_viz",
+    "model_name": "Mission Impact Scorecard",
+    "model_description": "Aggregates model outputs into mission impact indicators and visual scorecards.",
+    "model_version": "1.0.0",
+    "input_data_types": ["impact_scores", "probability_distribution"],
+    "output_data_types": ["time_series"],
+    "compatible_input_models": ["counter_exec", "trade_off_opt", "att&ck_viz"],
+    "compatible_output_models": [],
+    "model_parameters": {
+      "aggregation_weight": { "default": 1.0, "type": "number" }
+    }
+  }
+]
