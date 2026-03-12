@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
 
-// Simulamos que el usuario ha hecho cambios (ponlo a false cuando guardes)
+// Controla si hay cambios sin guardar para avisar al usuario antes de salir
 const isDirty = ref(true); 
+
+// El nombre o ID actual de la pipeline
 const pipelineId = ref('PIPE-SN-001');
 
-// Lista completa de modelos disponibles (Unificado con la captura)
+// Lista completa de modelos disponibles que el usuario puede arrastrar
 const availableModels = ref([
   { id: 'm1', name: 'Cyber ISR', desc: 'Normalize sensor/telemetry and intelligence feeds.' },
   { id: 'm2', name: 'Threat Generation', desc: 'Produce candidate threat scenarios (attackers, TTPs).' },
@@ -21,13 +23,16 @@ const availableModels = ref([
   { id: 'm9', name: 'Metrics Aggregator & Scorecard', desc: 'Compile objective scores and mission success probability.' }
 ]);
 
-// Nodos que el usuario ha arrastrado al lienzo
+// Lista reactiva que guarda los nodos que ya se han soltado en el lienzo
 const canvasNodes = ref<any[]>([]);
 
-// Nodo actualmente seleccionado para mostrar en el panel derecho
+// Guarda el nodo al que le hemos hecho clic para mostrar sus detalles en el panel derecho
 const selectedNode = ref<any | null>(null);
 
 // --- NAVEGACIÓN Y ALERTAS ---
+
+// Comprueba si hay cambios sin guardar antes de salir. Si los hay, muestra una alerta.
+// Si el usuario acepta (o no había cambios), lo devuelve a la página principal.
 const handleBackOrCancel = () => {
   if (isDirty.value) {
     const confirmLeave = confirm("You have unsaved changes. Are you sure you want to leave?");
@@ -36,45 +41,189 @@ const handleBackOrCancel = () => {
   router.push('/');
 };
 
-// --- LÓGICA DRAG & DROP NATIVA ---
-const onDragStart = (event: DragEvent, model: any) => {
-  if (event.dataTransfer) {
-    // Pasamos el ID del modelo arrastrado en formato texto
-    event.dataTransfer.setData('modelId', model.id);
-    event.dataTransfer.effectAllowed = 'copy';
-  }
-};
+// --- EDICIÓN DEL TÍTULO (H2) ---
 
-const onDrop = (event: DragEvent) => {
-  const modelId = event.dataTransfer?.getData('modelId');
-  if (modelId) {
-    const model = availableModels.value.find(m => m.id === modelId);
-    if (model) {
-      // Lo añadimos al lienzo (simulando que le damos coordenadas)
-      canvasNodes.value.push({
-        ...model,
-        instanceId: Date.now() + Math.random(), // ID único para esta instancia en el lienzo
-        x: event.offsetX,
-        y: event.offsetY
-      });
-      isDirty.value = true;
-    }
-  }
-};
-
-const selectNode = (node: any) => {
-  selectedNode.value = node;
-};
-
+// Se ejecuta al quitar el foco del título H2 editable. 
+// Guarda el texto escrito y marca el documento como "modificado" (dirty).
 const updatePipelineName = (event: Event) => {
   const target = event.target as HTMLElement;
   pipelineId.value = target.innerText.trim();
   isDirty.value = true;
 };
 
+// Se ejecuta al pulsar "Enter" mientras editas el título H2.
+// Quita el foco (hace un blur) para evitar que se cree un salto de línea en el H2.
 const handleEnter = (event: KeyboardEvent) => {
   const target = event.target as HTMLElement;
-  target.blur(); // Quitamos el foco del H2
+  target.blur();
+};
+
+// --- ESTADO DEL LIENZO (CÁMARA Y ZOOM) ---
+const canvasRef = ref<HTMLElement | null>(null); // Referencia al div del lienzo en el HTML
+const zoomLevel = ref(1); // Nivel de zoom (1 = 100%)
+const panX = ref(0); // Posición X de la cámara (para mover el fondo)
+const panY = ref(0); // Posición Y de la cámara (para mover el fondo)
+const showSearch = ref(false); // Controla si se muestra el input de búsqueda
+const canvasSearchQuery = ref(''); // Guarda el texto que estamos buscando
+
+// Aumenta el nivel de zoom hasta un máximo del 200% (2)
+const zoomIn = () => { zoomLevel.value = Math.min(zoomLevel.value + 0.1, 2); };
+
+// Reduce el nivel de zoom hasta un mínimo del 40% (0.4)
+const zoomOut = () => { zoomLevel.value = Math.max(zoomLevel.value - 0.1, 0.4); };
+
+// Activa o desactiva el modo pantalla completa para el área del lienzo usando la API del navegador
+const toggleFullscreen = () => {
+  if (!document.fullscreenElement) {
+    canvasRef.value?.requestFullscreen().catch(err => console.error(err));
+  } else {
+    document.exitFullscreen();
+  }
+};
+
+// Comprueba si un nodo debe difuminarse (ponerse transparente) porque no coincide con la búsqueda
+const isNodeDimmed = (nodeName: string) => {
+  if (!canvasSearchQuery.value) return false;
+  return !nodeName.toLowerCase().includes(canvasSearchQuery.value.toLowerCase());
+};
+
+// Selecciona un nodo para abrir el panel derecho con sus opciones
+const selectNode = (node: any) => {
+  selectedNode.value = node;
+};
+
+// --- LÓGICA DE ARRASTRE Y CÁMARA (DRAG & DROP Y PANNING) ---
+let activeDragNode: any = null; // Nodo que estamos arrastrando en este momento
+let offsetX = 0; // Distancia en X desde donde clicamos hasta la esquina del nodo
+let offsetY = 0; // Distancia en Y desde donde clicamos hasta la esquina del nodo
+
+let isPanning = false; // Indica si estamos moviendo el fondo (cámara)
+let startPanX = 0; // Posición inicial X al empezar a mover la cámara
+let startPanY = 0; // Posición inicial Y al empezar a mover la cámara
+
+// Se ejecuta al arrastrar un modelo desde la lista izquierda. 
+// Guarda el ID del modelo para saber qué estamos arrastrando.
+const onDragStart = (event: DragEvent, model: any) => {
+  if (event.dataTransfer) {
+    event.dataTransfer.setData('modelId', model.id);
+    event.dataTransfer.effectAllowed = 'copy';
+  }
+};
+
+// Se ejecuta al soltar un modelo de la lista sobre el lienzo.
+// Calcula la posición exacta donde cae teniendo en cuenta el zoom y la posición de la cámara.
+const onDrop = (event: DragEvent) => {
+  const modelId = event.dataTransfer?.getData('modelId');
+  if (modelId) {
+    const model = availableModels.value.find(m => m.id === modelId);
+    if (model) {
+      const rect = canvasRef.value?.getBoundingClientRect();
+      let dropX = 0;
+      let dropY = 0;
+      
+      if (rect) {
+        dropX = (event.clientX - rect.left - panX.value) / zoomLevel.value;
+        dropY = (event.clientY - rect.top - panY.value) / zoomLevel.value;
+      }
+
+      canvasNodes.value.push({
+        ...model,
+        instanceId: Date.now() + Math.random(),
+        x: dropX,
+        y: dropY
+      });
+      isDirty.value = true;
+    }
+  }
+};
+
+// Se ejecuta al hacer clic en el FONDO VACÍO del lienzo.
+// Deselecciona el nodo actual (cierra el panel derecho) y prepara la cámara para moverse.
+const onCanvasMouseDown = (event: MouseEvent) => {
+  selectedNode.value = null; 
+  isPanning = true;
+  startPanX = event.clientX - panX.value;
+  startPanY = event.clientY - panY.value;
+};
+
+// Se ejecuta al hacer clic SOBRE UN NODO que ya está en el lienzo.
+// Lo selecciona y calcula de dónde lo hemos agarrado para moverlo fluidamente.
+const onNodeMouseDown = (node: any, event: MouseEvent) => {
+  activeDragNode = node;
+  selectNode(node);
+  
+  const rect = canvasRef.value?.getBoundingClientRect();
+  if (rect) {
+    const mouseX = event.clientX - rect.left - panX.value;
+    const mouseY = event.clientY - rect.top - panY.value;
+    offsetX = (mouseX / zoomLevel.value) - node.x;
+    offsetY = (mouseY / zoomLevel.value) - node.y;
+  }
+};
+
+// Se ejecuta constantemente mientras movemos el ratón por encima del lienzo.
+// Si tenemos un nodo agarrado, lo mueve. Si estamos agarrando el fondo, mueve la cámara.
+const onCanvasMouseMove = (event: MouseEvent) => {
+  if (activeDragNode) {
+    const rect = canvasRef.value?.getBoundingClientRect();
+    if (rect) {
+      const mouseX = event.clientX - rect.left - panX.value;
+      const mouseY = event.clientY - rect.top - panY.value;
+      activeDragNode.x = (mouseX / zoomLevel.value) - offsetX;
+      activeDragNode.y = (mouseY / zoomLevel.value) - offsetY;
+      isDirty.value = true;
+    }
+  } else if (isPanning) {
+    panX.value = event.clientX - startPanX;
+    panY.value = event.clientY - startPanY;
+  }
+};
+
+// Se ejecuta al soltar el botón del ratón.
+// Detiene cualquier movimiento de nodo o de cámara que estuviéramos haciendo.
+const onCanvasMouseUp = () => {
+  activeDragNode = null;
+  isPanning = false;
+};
+
+// Función para eliminar el nodo seleccionado del lienzo
+const deleteSelectedNode = () => {
+  if (selectedNode.value) {
+    // Filtramos la lista para quitar el nodo que coincida con el instanceId seleccionado
+    canvasNodes.value = canvasNodes.value.filter(
+      node => node.instanceId !== selectedNode.value.instanceId
+    );
+    // Limpiamos la selección y cerramos el panel lateral
+    selectedNode.value = null;
+    isDirty.value = true;
+  }
+};
+
+// Escuchador de teclado
+const handleKeyDown = (event: KeyboardEvent) => {
+  // Verificamos si la tecla es Delete o Backspace (Suprimir)
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    // Opcional: Evitar que borre si estás escribiendo en el título o en un input
+    if ((event.target as HTMLElement).tagName !== 'INPUT' && 
+        !(event.target as HTMLElement).isContentEditable) {
+      deleteSelectedNode();
+    }
+  }
+};
+
+// Registramos el evento al montar el componente
+onMounted(() => {
+  window.addEventListener('keydown', handleKeyDown);
+});
+
+// Limpiamos el evento al destruir el componente para evitar fugas de memoria
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeyDown);
+});
+
+// Se ejecuta al hacer clic en el botón de ayuda (el que no sabemos para qué sirve).
+const handleHelpAlert = () => {
+  window.alert('Preguntar para qué sirvo :)');
 };
 </script>
 
@@ -159,38 +308,56 @@ const handleEnter = (event: KeyboardEvent) => {
           <div class="box-header">
             <h3>Mission Analysis Pipeline Viewer</h3>
           </div>
+          
           <div 
             class="canvas-area" 
+            ref="canvasRef"
             @dragover.prevent 
             @drop="onDrop"
+            @mousedown.self="onCanvasMouseDown" 
+            @mousemove="onCanvasMouseMove"
+            @mouseup="onCanvasMouseUp"
+            @mouseleave="onCanvasMouseUp"
           >
             <div class="canvas-controls">
-              <button>⋮⋮</button>
-              <button class="search-icon"><img src="/public/Search.svg"></button>
-              <button>+</button>
-              <button>-</button>
-              <button>⛶</button>
+              <button @click="handleHelpAlert">
+                <img src="/public/actions/BotonQueNoSeQueHace.svg" alt="Preguntar @Chicas Indra">
+              </button>
+              <div class="search-wrapper">
+                <button class="search-icon" @click="showSearch = !showSearch">
+                  <img src="/public/Search.svg" alt="Search">
+                </button>
+                <input v-if="showSearch" v-model="canvasSearchQuery" type="text" placeholder="Find model..." class="canvas-search-input"/>
+              </div>
+              <button @click="zoomIn">+</button>
+              <button @click="zoomOut">-</button>
+              <button @click="toggleFullscreen">⛶</button>
             </div>
 
             <div 
-              v-for="node in canvasNodes" 
-              :key="node.instanceId"
-              class="canvas-node"
-              :class="{ 'node-active': selectedNode?.instanceId === node.instanceId }"
-              :style="{ top: node.y + 'px', left: node.x + 'px' }"
-              @click="selectNode(node)"
+              class="canvas-content" 
+              :style="{ transform: `translate(${panX}px, ${panY}px) scale(${zoomLevel})` }"
             >
-              {{ node.name }}
+              <div 
+                v-for="node in canvasNodes" 
+                :key="node.instanceId"
+                class="canvas-node"
+                :class="{ 
+                  'node-active': selectedNode?.instanceId === node.instanceId,
+                  'node-dimmed': isNodeDimmed(node.name)
+                }"
+                :style="{ top: node.y + 'px', left: node.x + 'px' }"
+                @mousedown.stop="onNodeMouseDown(node, $event)"
+              >
+                {{ node.name }}
+              </div>
             </div>
             
             <div v-if="canvasNodes.length === 0" class="empty-canvas-text">
               Drop models here...
             </div>
           </div>
-        </div>
-      </div>
-
-      <aside v-if="selectedNode" class="side-panel">
+        </div> </div> <aside v-if="selectedNode" class="side-panel">
         <div class="side-panel-header">
           <h3>{{ selectedNode.name }}</h3>
           <button class="close-btn" @click="selectedNode = null">✕</button>
@@ -354,27 +521,45 @@ const handleEnter = (event: KeyboardEvent) => {
 .model-item:hover { background: #F1F5F9; }
 .model-item.is-selected { background: #E0F7FA; border-color: #0F92A3; }
 
-/* Lienzo Canvas */
-.canvas-box { flex-grow: 1; }
+/* --- parte de abajo --- */
+
+.canvas-box {
+  flex-grow: 1; /* Le dice a la caja que crezca y ocupe todo el espacio que sobra */
+  display: flex;
+  flex-direction: column;
+  min-height: 400px; /* Le damos una altura mínima por si acaso */
+}
+/* Cuando entra en Fullscreen, le ponemos fondo blanco para que no se vea negro */
+.canvas-area:fullscreen {
+  background: #F8FAFB;
+  padding: 24px;
+}
 .canvas-area {
   position: relative;
   flex-grow: 1;
   background: #F8FAFB;
-  overflow: hidden;
+  overflow: hidden; 
   border-bottom-left-radius: 8px;
   border-bottom-right-radius: 8px;
+  cursor: grab; /* Indica que se puede agarrar el fondo */
 }
 
-.empty-canvas-text {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  color: #94A3B8;
-  font-weight: 500;
-  pointer-events: none;
+.canvas-area:active {
+  cursor: grabbing; /* Cambia a mano cerrada al arrastrar */
 }
 
+.canvas-area:fullscreen {
+  background: #F8FAFB;
+  padding: 24px;
+}
+
+.canvas-content {
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0; /* Muy importante para que el zoom + cámara funcionen bien juntos */
+}
+
+/* --- CONTROLES Y BUSCADOR --- */
 .canvas-controls {
   position: absolute;
   left: 16px;
@@ -387,12 +572,43 @@ const handleEnter = (event: KeyboardEvent) => {
   box-shadow: 0 1px 3px rgba(0,0,0,0.1);
   z-index: 10;
 }
+
 .canvas-controls button {
-  background: none; border: none; border-bottom: 1px solid #E2E8F0;
-  padding: 8px; cursor: pointer; color: #475569;
+  background: none; 
+  border: none; 
+  border-bottom: 1px solid #E2E8F0;
+  padding: 8px 12px; 
+  cursor: pointer; 
+  color: #475569;
+  font-weight: bold;
+  font-size: 14px;
 }
 .canvas-controls button:last-child { border-bottom: none; }
+.canvas-controls button:hover { background-color: #F1F5F9; }
 
+/* Buscador desplegable */
+.search-wrapper {
+  position: relative;
+  border-bottom: 1px solid #E2E8F0;
+}
+.search-wrapper button { border-bottom: none; }
+.search-wrapper img { width: 14px; height: 14px; opacity: 0.7; }
+
+.canvas-search-input {
+  position: absolute;
+  left: 100%; /* Aparece a la derecha del botón */
+  top: 0;
+  margin-left: 8px;
+  padding: 8px 12px;
+  border: 1px solid #0F92A3;
+  border-radius: 4px;
+  outline: none;
+  font-size: 12px;
+  width: 150px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* --- ESTILOS DE LOS NODOS --- */
 .canvas-node {
   position: absolute;
   background: white;
@@ -401,11 +617,26 @@ const handleEnter = (event: KeyboardEvent) => {
   border-radius: 4px;
   font-size: 12px;
   color: #1E293B;
-  cursor: pointer;
+  cursor: grab; /* Cursor de mano abierta */
   box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  transform: translate(-50%, -50%); /* Centra el nodo donde se suelta el ratón */
+  transform: translate(-50%, -50%);
+  user-select: none; /* Evita seleccionar el texto al arrastrar */
+  transition: opacity 0.2s, box-shadow 0.2s;
 }
-.canvas-node.node-active { border-color: #0F92A3; box-shadow: 0 0 0 2px rgba(15, 146, 163, 0.2); }
+
+.canvas-node:active { cursor: grabbing; } /* Cursor de puño cerrado al arrastrar */
+
+.canvas-node.node-active { 
+  border-color: #0F92A3; 
+  box-shadow: 0 0 0 2px rgba(15, 146, 163, 0.2); 
+  z-index: 5; /* Se pone por encima de los demás al hacer clic */
+}
+
+/* Efecto de atenuación cuando buscas un nodo */
+.canvas-node.node-dimmed {
+  opacity: 0.2;
+  pointer-events: none; /* No se pueden clicar los que no coinciden */
+}
 
 /* --- PANEL LATERAL DERECHO --- */
 .side-panel {
