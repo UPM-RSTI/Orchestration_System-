@@ -116,10 +116,18 @@ const handleEnter = (event: KeyboardEvent) => {
       ></h2>
       
       <div class="pipeline-actions">
-        <button class="btn-outline-gray" @click="handleBackOrCancel" img="/public/actions/Cancel.svg">Cancel</button>
-        <button class="btn-primary" img="/public/actions/Save.svg">Save Changes</button>
-        <button class="btn-outline-gray" img="/public/actions/Export.svg">Export</button>
-        <button class="btn-outline-gray" img="/public/actions/Run.svg">Run</button>
+        <button class="btn-outline-teal" @click="handleBackOrCancel">
+          <img src="/public/actions/Close.svg"> Cancel
+        </button>
+        <button class="btn-primary">
+          <img src="/public/actions/Save.svg"> Save Changes
+        </button>
+        <button class="btn-outline-teal">
+          <img src="/public/actions/Export.svg"> Export
+        </button>
+        <button class="btn-outline-teal">
+          <img src="/public/actions/Play.svg"> Run
+        </button>
       </div>
     </div>
 
@@ -234,9 +242,56 @@ const handleEnter = (event: KeyboardEvent) => {
 .top-nav { display: flex; justify-content: space-between; align-items: center; }
 .btn-back { background: none; border: none; color: #0F92A3; font-weight: 500; cursor: pointer; padding: 0; }
 
-.btn-primary { background: #0F92A3; color: white; border: none; padding: 6px 12px; border-radius: 4px; font-weight: 500; cursor: pointer; }
-.btn-outline-gray { background: white; border: 1px solid #CBD5E1; color: #475569; padding: 6px 12px; border-radius: 4px; font-weight: 500; cursor: pointer; }
-.btn-outline-red { background: white; border: 1px solid #EF4444; color: #EF4444; padding: 6px 12px; border-radius: 4px; font-weight: 500; cursor: pointer; }
+/* Botones */
+
+/* Botones unificados del sistema */
+.btn-primary, .btn-outline-teal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+  overflow: hidden; /* Clave para el truco del color */
+  transition: all 0.2s;
+}
+
+/* Colores de fondo y texto */
+.btn-primary {
+  background-color: #0F92A3;
+  color: white;
+  border: none;
+}
+
+.btn-outline-teal {
+  background: white;
+  color: #0F92A3;
+  border: 1px solid #0F92A3;
+}
+
+/* Efectos Hover */
+.btn-primary:hover { background-color: #0d7a8a; }
+.btn-outline-teal:hover { background-color: #F0FBFC; }
+
+/* --- TRUCO DE COLOR PARA LOS ICONOS --- */
+.btn-primary img, .btn-outline-teal img {
+  width: 14px;
+  height: 14px;
+  transform: translateY(40px); /* Ocultamos el icono original negro */
+  transition: all 0.2s;
+}
+
+/* Sombra blanca para el botón primario */
+.btn-primary img {
+  filter: drop-shadow(white 0px -40px);
+}
+
+/* Sombra Teal para los botones con borde */
+.btn-outline-teal img {
+  filter: drop-shadow(#0F92A3 0px -40px);
+}
 
 /* Stepper */
 .stepper-container { display: flex; align-items: center; justify-content: space-between; width: 100%; }
