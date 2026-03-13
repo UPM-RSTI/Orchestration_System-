@@ -1,17 +1,26 @@
 import { createRouter, createWebHistory } from 'vue-router';
+
+// Asegúrate de que las rutas apuntan a tu carpeta correcta (components o views)
 import PipelinesList from './components/PipelinesList.vue'; 
-import AddPipeline from './components/AddPipeline.vue';
+import PipelineDesigner from './components/PipelineDesigner.vue'; // <-- Tu archivo unificado
 
 const routes = [
   {
     path: '/',
     name: 'PipelinesList',
-    component: PipelinesList
+    component: PipelinesList 
   },
   {
-    path: '/add',
+    // Ruta para CREAR (vacío)
+    path: '/detailed/pipelines/add',
     name: 'AddPipeline',
-    component: AddPipeline
+    component: PipelineDesigner 
+  },
+  {
+    // Ruta para EDITAR (carga datos)
+    path: '/detailed/pipelines/:id/edit',
+    name: 'EditPipeline',
+    component: PipelineDesigner 
   }
 ];
 

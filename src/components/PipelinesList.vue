@@ -3,16 +3,14 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router'; 
 import Drag from './Drag.vue';
 import PipelineCard from './PipelineCard.vue';
-import pipelinesData from '../assets/pipelines.json'; 
 
 const router = useRouter(); 
 
 // 1. LEEMOS LA "BASE DE DATOS" FAKE DEL NAVEGADOR
 const savedData = localStorage.getItem('pipelines_db');
-const initialData = savedData ? JSON.parse(savedData) : [...pipelinesData];
 
 // 2. Convertimos la lista en reactiva
-const pipelinesList = ref(initialData);
+const pipelinesList = ref(savedData ? JSON.parse(savedData) : []);
 
 const showImportModal = ref(false);
 const searchQuery = ref('');
@@ -54,8 +52,35 @@ const handleImportClick = () => {
 
 const handleAddClick = () => {
   if (!selectedPipelineId.value) {
-    router.push('/add'); 
+    router.push('/detailed/pipelines/add'); 
   }
+};
+
+const handleEditClick = () => {
+  if (selectedPipelineId.value) {
+    router.push(`/detailed/pipelines/${selectedPipelineId.value}/edit`);
+  }
+};
+
+const handleExport = () => {
+  if (!selectedPipelineId.value) return;
+
+  // 1. Buscamos toda la información de la tarjeta seleccionada
+  const pipelineToExport = pipelinesList.value.find(p => p.pipeline_id === selectedPipelineId.value);
+  if (!pipelineToExport) return;
+
+  // 2. Creamos el archivo JSON en la memoria del navegador
+  const blob = new Blob([JSON.stringify(pipelineToExport, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  
+  // 3. Forzamos la descarga nativa
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${pipelineToExport.pipeline_id}.json`; // Ej: PIPE-SN-001.json
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 };
 
 // LÓGICA PARA DUPLICAR
@@ -108,6 +133,11 @@ const handleDelete = () => {
 
   setTimeout(() => { showToast.value = false; }, 3500);
 };
+
+// CAMBIAR CUANDO ESTE EL EXECUTOR
+const handleOverview = () => {
+  alert('EXECUTOR NO IMPLEMENTADO :)');
+};
 </script>
 
 <template>
@@ -122,7 +152,7 @@ const handleDelete = () => {
 
     <div class="top-nav">
       <button class="btn-back">&lt; Back</button>
-      <button class="btn-primary">Overview</button>
+      <button class="btn-primary" @click="handleOverview">Overview</button>
     </div>
 
     <div class="stepper-container">
@@ -154,9 +184,13 @@ const handleDelete = () => {
         </div>
         
         <div class="action-buttons">
-          <button class="btn-action" :class="{ disabled: !selectedPipelineId }">
-            <img src="/public/actions/Edit.svg">Edit
-          </button>
+          <button 
+            class="btn-action" 
+           :class="{ disabled: !selectedPipelineId }"
+           @click="handleEditClick"
+          >
+  <img src="/public/actions/Edit.svg">Edit
+</button>
           
           <button 
             class="btn-action" 
@@ -174,8 +208,12 @@ const handleDelete = () => {
             <img src="/public/actions/Duplicate.svg">Duplicate
           </button>
           
-          <button class="btn-action" :class="{ disabled: !selectedPipelineId }">
-            <img src="/public/actions/Export.svg">Export
+          <button 
+            class="btn-action" 
+            :class="{ disabled: !selectedPipelineId }"
+            @click="handleExport"
+          >
+          <img src="/public/actions/Export.svg">Export
           </button>
           
           <button 
@@ -207,7 +245,7 @@ const handleDelete = () => {
     </div>
 
     <div v-if="filteredPipelines.length === 0" class="no-results">
-      <p>No pipelines found matching "{{ searchQuery }}"</p>
+      <p>No pipelines found</p>
     </div>
 
     <Teleport to="body">

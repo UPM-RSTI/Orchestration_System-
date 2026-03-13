@@ -27,9 +27,10 @@ const modelsList = computed(() => {
   if (!props.pipeline?.pipeline_nodes || !Array.isArray(props.pipeline.pipeline_nodes)) return [];
   
   return props.pipeline.pipeline_nodes.map((node: any) => {
+    // Sacamos la versión si existe
     const version = node.model_version ? `v${node.model_version.split('.')[0]}` : '';
-    const name = (node.node_type || node.name || 'Unknown').replace('_', '');
-    return `${name}-${version}`;
+    const name = (node.node_type || node.name || 'Unknown').replace(/_/g, ' ');
+    return version ? `${name}-${version}` : name;
   }).slice(0, 4);
 });
 
