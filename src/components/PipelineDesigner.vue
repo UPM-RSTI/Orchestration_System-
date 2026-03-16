@@ -13,6 +13,11 @@ const isDirty = ref(false);
 const pipelineId = ref('PIPE-NEW-001');
 const pipelineStatus = ref('planned');
 
+// --- ESTADO PARA EL TOAST DE ÉXITO ---
+const showToast = ref(false);
+const toastPipelineId = ref('');
+const toastAction = ref('');
+
 // --- CONSTANTE DE MODELOS RESTAURADA CON TODOS TUS DETALLES ---
 const availableModels = ref([
   { 
@@ -266,7 +271,7 @@ onMounted(() => {
   const routeId = route.params.id as string;
   if (routeId) {
     const savedData = localStorage.getItem('pipelines_db');
-    const pipelines = savedData ? JSON.parse(savedData) : [...pipelinesData];
+    const pipelines = savedData ? JSON.parse(savedData) : [];
     const existingPipeline = pipelines.find((p: any) => p.pipeline_id === routeId);
     
     if (existingPipeline) {
@@ -285,10 +290,10 @@ onMounted(() => {
 onUnmounted(() => { window.removeEventListener('keydown', handleKeyDown); });
 const handleHelpAlert = () => { window.alert('Preguntar para qué sirvo :)'); };
 
-// --- GUARDAR PIPELINE (Con validación de duplicados) ---
+// --- GUARDAR PIPELINE (Con validación de duplicados y TOAST) ---
 const savePipeline = (navigateBack = true) => {
   const savedData = localStorage.getItem('pipelines_db');
-  let currentPipelines = savedData ? JSON.parse(savedData) : [...pipelinesData];
+  let currentPipelines = savedData ? JSON.parse(savedData) : [];
 
   // 1. VALIDACIÓN DE NOMBRES DUPLICADOS
   const isDuplicate = currentPipelines.some((p: any) => 
@@ -342,6 +347,12 @@ const savePipeline = (navigateBack = true) => {
 
   localStorage.setItem('pipelines_db', JSON.stringify(currentPipelines));
   isDirty.value = false;
+
+  // Mostramos el Toast de Éxito
+  toastPipelineId.value = pipelineId.value;
+  toastAction.value = 'saved';
+  showToast.value = true;
+  setTimeout(() => { showToast.value = false; }, 3500);
   
   if (navigateBack) {
     router.push('/');
@@ -359,7 +370,6 @@ const runPipeline = () => {
     action: closeModal
   });
 };
-
 
 //CAMBIAR CUANDO ESTE EL EXECUTOR
 const handleOverview = () => {
@@ -398,7 +408,7 @@ const handleOverview = () => {
       
       <div class="pipeline-actions">
         <button class="btn-outline-teal" @click="handleBackOrCancel"><img src="/public/actions/Close.svg"> Cancel</button>
-        <button class="btn-primary" @click="savePipeline(true)"><img src="/public/actions/Save.svg"> Save Changes</button>
+        <button class="btn-primary" @click="savePipeline(false)"><img src="/public/actions/Save.svg"> Save Changes</button>
         <button class="btn-outline-teal" @click="exportPipeline"><img src="/public/actions/Export.svg"> Export</button>
         <button class="btn-outline-teal" @click="runPipeline"><img src="/public/actions/Play.svg"> Run</button>
       </div>
@@ -501,6 +511,24 @@ const handleOverview = () => {
           </div>
         </div>
       </div>
+    </Teleport>
+
+    <Teleport to="body">
+      <transition name="toast-slide">
+        <div v-if="showToast" class="success-toast">
+          <div class="toast-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#65A30D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+          </div>
+          <div class="toast-content">
+            <h4>Success</h4>
+            <p><strong>{{ toastPipelineId }}</strong> {{ toastAction }}</p>
+          </div>
+          <button class="toast-close" @click="showToast = false">✕</button>
+        </div>
+      </transition>
     </Teleport>
 
   </div>
@@ -644,4 +672,64 @@ const handleOverview = () => {
   background: #0F92A3; color: white; border: none; padding: 8px 16px; border-radius: 4px; font-weight: 500; font-size: 13px; cursor: pointer;
 }
 .modal-footer .btn-primary:hover { background: #0d7a8a; }
+
+/* --- TOAST DE ÉXITO (POP-UP GLOBAL) --- */
+.success-toast {
+  position: fixed;
+  top: 80px; 
+  right: 24px;
+  background: white;
+  border: 1px solid #84CC16;
+  border-radius: 4px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  min-width: 300px;
+  z-index: 9999;
+  font-family: 'Roboto', sans-serif;
+}
+
+.toast-icon {
+  margin-top: 2px;
+}
+
+.toast-content h4 {
+  margin: 0 0 4px 0;
+  color: #65A30D; 
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.toast-content p {
+  margin: 0;
+  color: #334155;
+  font-size: 13px;
+}
+
+.toast-close {
+  background: none;
+  border: none;
+  color: #64748B;
+  font-size: 16px;
+  cursor: pointer;
+  margin-left: auto;
+  padding: 0;
+}
+
+.toast-close:hover {
+  color: #0F172A;
+}
+
+/* Animación de entrada y salida */
+.toast-slide-enter-active,
+.toast-slide-leave-active {
+  transition: all 0.3s ease;
+}
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateX(30px);
+}
 </style>

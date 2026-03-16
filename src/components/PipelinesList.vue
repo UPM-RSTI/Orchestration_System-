@@ -6,11 +6,24 @@ import PipelineCard from './PipelineCard.vue';
 
 const router = useRouter(); 
 
-// 1. LEEMOS LA "BASE DE DATOS" FAKE DEL NAVEGADOR
-const savedData = localStorage.getItem('pipelines_db');
+// 1. LEEMOS LA "BASE DE DATOS" FAKE DEL NAVEGADOR DE FORMA SEGURA
+let initialData: any[] = []; // Empezamos siempre con un array vacío por defecto
+
+try {
+  const savedData = localStorage.getItem('pipelines_db');
+  if (savedData) {
+    initialData = JSON.parse(savedData);
+    // Verificamos que sea un array válido, si no, forzamos error para resetear
+    if (!Array.isArray(initialData)) throw new Error("Not an array"); 
+  }
+} catch (error) {
+  console.warn("Datos corruptos en LocalStorage. Reseteando a lista vacía...", error);
+  localStorage.removeItem('pipelines_db'); // Limpiamos la basura
+  initialData = []; 
+}
 
 // 2. Convertimos la lista en reactiva
-const pipelinesList = ref(savedData ? JSON.parse(savedData) : []);
+const pipelinesList = ref(initialData);
 
 const showImportModal = ref(false);
 const searchQuery = ref('');
@@ -136,7 +149,7 @@ const handleDelete = () => {
 
 // CAMBIAR CUANDO ESTE EL EXECUTOR
 const handleOverview = () => {
-  alert('EXECUTOR NO IMPLEMENTADO :)');
+  alert('EXECUTOR NO IMPLEMENTADO');
 };
 </script>
 
@@ -189,8 +202,8 @@ const handleOverview = () => {
            :class="{ disabled: !selectedPipelineId }"
            @click="handleEditClick"
           >
-  <img src="/public/actions/Edit.svg">Edit
-</button>
+            <img src="/public/actions/Edit.svg">Edit
+          </button>
           
           <button 
             class="btn-action" 
