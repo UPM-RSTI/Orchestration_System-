@@ -28,10 +28,6 @@ const syncDatabase = () => {
   localStorage.setItem('simulations_db', JSON.stringify(simulationsList.value));
 };
 
-const goBack = () => {
-  router.push('/');
-};
-
 const formatDate = (dateString: string) => {
   const options: Intl.DateTimeFormatOptions = { 
     year: 'numeric', month: 'short', day: 'numeric', 
@@ -138,31 +134,31 @@ const handleDelete = () => {
     </nav>
 
     <div class="top-nav">
-      <button class="btn-back" @click="goBack">&lt; Back to Pipelines</button>
-      <button class="btn-primary" @click="goBack">Design</button>
+      <button class="btn-back" @click="$router.back()">&lt; Back</button>
+      <button class="btn-primary" @click="$router.push('/')">Design</button>
     </div>
 
     <div class="toolbar-section">
       <div class="search-input">
         <input type="text" placeholder="Search by Simulation ID or Pipeline ID..." v-model="searchQuery" />
-         <span class="search-icon"><img src="/public/Search.svg"></span>
+        <span class="search-icon"><img src="/public/Search.svg"></span>
       </div>
       
       <div class="action-buttons">
         <button class="btn-action" :class="{ disabled: !canPlay }" @click="handlePlay">
-          ▶ Play
+          <img src="/public/actions/Play.svg" alt="Play"> Play
         </button>
         <button class="btn-action" :class="{ disabled: !canPause }" @click="handlePause">
-          ⏸ Pause
+          <img src="/public/actions/Pause.svg" alt="Pause"> Pause
         </button>
         <button class="btn-action" :class="{ disabled: !canStop }" @click="handleStop">
-          ⏹ Stop
+          <img src="/public/actions/Stop.svg" alt="Stop"> Stop
         </button>
         <button class="btn-action" :class="{ disabled: !canRestart }" @click="handleRestart">
-          ↺ Restart
+          <img src="/public/actions/Restart.svg" alt="Restart"> Restart
         </button>
         <button class="btn-action" :class="{ disabled: !canDelete }" @click="handleDelete">
-          🗑 Delete
+          <img src="/public/actions/Delete.svg" alt="Delete"> Delete
         </button>
       </div>
     </div>
@@ -172,10 +168,15 @@ const handleDelete = () => {
         <thead>
           <tr>
             <th>Simulation ID</th>
+            <th>Problem ID / Title</th>
+            <th>Mission Characterization ID</th>
+            <th>Baseline Mission</th>
+            <th>Operation Level</th>
+            <th>Alternatives</th>
+            <th>Excursions</th>
             <th>Pipeline ID</th>
+            <th>Pipeline Name / Purpose</th>
             <th>Status</th>
-            <th>Created At</th>
-            <th>Actions</th>
           </tr>
         </thead>
         <tbody>

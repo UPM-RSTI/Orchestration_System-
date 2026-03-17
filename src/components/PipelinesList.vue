@@ -182,7 +182,7 @@ const handleImportSuccess = () => {
     </nav>
 
     <div class="top-nav">
-      <button class="btn-back">&lt; Back</button>
+      <button class="btn-back" @click="$router.back()">&lt; Back</button>
       <button class="btn-primary" @click="handleOverview">Overview</button>
     </div>
 
