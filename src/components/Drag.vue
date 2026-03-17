@@ -3,7 +3,7 @@ import { ref } from 'vue';
 
 const emit = defineEmits<{
   (e: 'close'): void;
-  (e: 'imported'): void; // <-- Nuevo evento para avisar de que hemos guardado algo
+  (e: 'imported'): void; 
 }>();
 
 const isDragging = ref(false);
@@ -11,34 +11,17 @@ const fileError = ref('');
 const selectedFile = ref<File | null>(null);
 const MAX_SIZE_MB = 10;
 
-// Eventos Drag & Drop
-const onDragOver = (e: DragEvent) => {
-  e.preventDefault();
-  isDragging.value = true;
-};
-
-const onDragLeave = () => {
-  isDragging.value = false;
-};
-
-const onDrop = (e: DragEvent) => {
-  e.preventDefault();
-  isDragging.value = false;
-  if (e.dataTransfer?.files?.length) validateAndSetFile(e.dataTransfer.files[0]);
-};
-
-const onFileSelect = (e: Event) => {
-  const target = e.target as HTMLInputElement;
-  if (target.files?.length) validateAndSetFile(target.files[0]);
-};
+const onDragOver = (e: DragEvent) => { e.preventDefault(); isDragging.value = true; };
+const onDragLeave = () => { isDragging.value = false; };
+const onDrop = (e: DragEvent) => { e.preventDefault(); isDragging.value = false; if (e.dataTransfer?.files?.length) validateAndSetFile(e.dataTransfer.files[0]); };
+const onFileSelect = (e: Event) => { const target = e.target as HTMLInputElement; if (target.files?.length) validateAndSetFile(target.files[0]); };
 
 const validateAndSetFile = (file: File) => {
   fileError.value = '';
   const validExtensions = ['.json', '.xml'];
   const fileName = file.name.toLowerCase();
   
-  if (!validExtensions.some(ext => fileName.endsWith(ext)) && 
-      !['application/json', 'text/xml'].includes(file.type)) {
+  if (!validExtensions.some(ext => fileName.endsWith(ext)) && !['application/json', 'text/xml'].includes(file.type)) {
     fileError.value = 'Formato no soportado. Solo .json o .xml';
     return;
   }
@@ -50,10 +33,9 @@ const validateAndSetFile = (file: File) => {
   selectedFile.value = file;
 };
 
-// --- LÓGICA DE IMPORTACIÓN REAL PONE POSICIONES A LAS CAJAS NEGRAS ---
+// --- LÓGICA DE IMPORTACIÓN CON TRADUCTOR (MAPPER) AVANZADO ---
 const handleSave = () => {
   if (!selectedFile.value) return;
-
   if (!selectedFile.value.name.toLowerCase().endsWith('.json')) {
     fileError.value = "Por el momento solo soportamos importar archivos .json";
     return;
@@ -86,33 +68,59 @@ const handleSave = () => {
         if (!newPipeline.metadata) newPipeline.metadata = {};
         newPipeline.metadata.tags = ["imported"];
 
-        // 3. NORMALIZACIÓN DE NODOS (Para que se vean en el lienzo)
+        // 3. TRADUCCIÓN DE NODOS (Para que sean "Cajas Buenas" en el UI)
         if (newPipeline.pipeline_nodes && Array.isArray(newPipeline.pipeline_nodes)) {
-          let currentX = 150; // Posición inicial X
-          const startY = 250; // Posición inicial Y (centro del lienzo)
+          let currentX = 150; 
+          const startY = 250; 
 
           newPipeline.pipeline_nodes = newPipeline.pipeline_nodes.map((node: any) => {
             const uiNode = { ...node };
-            // Adaptamos IDs y nombres del JSON oficial al formato del frontend
+            
+            // A. IDs y Nombres básicos
             uiNode.instanceId = uiNode.instanceId || uiNode.node_id || (Date.now() + Math.random());
             uiNode.name = uiNode.name || uiNode.node_name || 'Unknown Node';
             
-            // Si no tiene coordenadas (es un JSON externo), se las asignamos en fila
+            // B. Posiciones en el lienzo
             if (uiNode.x === undefined || uiNode.y === undefined) {
               uiNode.x = currentX;
               uiNode.y = startY;
-              currentX += 300; // Espaciamos cada nodo 300px hacia la derecha
+              currentX += 300; 
             }
+
+            // C. TRADUCCIÓN DE PANELES DE CONFIGURACIÓN
+            // Convertimos node_parameters -> parameters (Para los sliders)
+            uiNode.parameters = uiNode.parameters || uiNode.node_parameters || {};
+            
+            // Convertimos node_execution_settings -> execution
+            if (!uiNode.execution && uiNode.node_execution_settings) {
+              uiNode.execution = {
+                mode: uiNode.node_execution_settings.execution_mode === 'monte_carlo' ? 'Monte Carlo' : 'Single Run',
+                duration: uiNode.node_execution_settings.duration_hours || 1,
+                intervention: uiNode.node_execution_settings.human_intervention === 'fully_automated' ? 'Fully Automated' : 'Semi Automated'
+              };
+            }
+
+            // Convertimos node_output_configuration -> outputConfig
+            if (!uiNode.outputConfig && uiNode.node_output_configuration) {
+              uiNode.outputConfig = {
+                variables: (uiNode.node_output_configuration.variables || []).join(', '),
+                visualization: (uiNode.node_output_configuration.visualization_preferences || []).join(', ')
+              };
+            }
+
+            // D. TRADUCCIÓN DE PUERTOS (Para que te deje conectar flechas sin error)
+            uiNode.inputs = uiNode.inputs || ["Data"]; // Asignamos genéricos para no romper la compatibilidad
+            uiNode.outputs = uiNode.outputs || ["Data"];
+
             return uiNode;
           });
         }
 
-        // 4. NORMALIZACIÓN DE CONEXIONES (Para que las flechas funcionen)
+        // 4. TRADUCCIÓN DE CONEXIONES (Líneas del lienzo)
         if (newPipeline.pipeline_connections && Array.isArray(newPipeline.pipeline_connections)) {
           newPipeline.pipeline_connections = newPipeline.pipeline_connections.map((conn: any) => {
             const uiConn = { ...conn };
             uiConn.id = uiConn.id || uiConn.connection_id || `conn-${Date.now() + Math.random()}`;
-            // Adaptamos los campos source/target del JSON oficial
             uiConn.source = uiConn.source || uiConn.source_node_id;
             uiConn.target = uiConn.target || uiConn.target_node_id;
             return uiConn;
@@ -148,7 +156,7 @@ const handleSave = () => {
 
       <div :class="$style.modalBody">
         <p :class="$style.modalDescription">
-          Drag & drop a compatible file with one of the following extensions: <strong>.json</strong>.
+          Drag & drop a compatible file with one of the following extensions: <strong>.json .xml</strong>.
         </p>
 
         <div 
@@ -161,11 +169,12 @@ const handleSave = () => {
              <img src="/Upload.svg" :class="$style.iconUpload" alt="Upload Icon" />
              <span style="font-weight: 700;">Drag & Drop</span>
              <span style="font-size: 12px; color: #888;">File limit is {{ MAX_SIZE_MB }} MB</span>
-             <span style="font-size: 10px; color: #666;">.JSON</span>
-             <span style="font-size: 12px; color: #888;">or</span>             
+             <span style="font-size: 10px; color: #666;">.JSON, .XML</span>
+             <span style="font-size: 12px; color: #888;">or</span>
+             
              <label :class="$style.browseLabel">
                 Browse files
-                <input type="file" accept=".json" @change="onFileSelect" hidden>
+                <input type="file" accept=".json,.xml" @change="onFileSelect" hidden>
              </label>
           </div>
 

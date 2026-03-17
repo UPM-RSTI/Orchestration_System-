@@ -93,17 +93,12 @@ const dagNodes = computed(() => {
     </div>
 
     <div class="card-dag">
-      <div class="dag-circle"></div>
+      <div class="start-circle"></div>
       
-      <div class="dag-step" v-for="(nodeName, index) in dagNodes.slice(0, 3)" :key="index">
+      <template v-for="(node, index) in pipeline.pipeline_nodes" :key="index">
         <span class="dag-arrow">→</span>
-        <div class="dag-box">{{ nodeName }}</div>
-      </div>
-      
-      <div class="dag-step" v-if="dagNodes.length > 3">
-        <span class="dag-arrow">→</span>
-        <div class="dag-box dag-more">...</div>
-      </div>
+        <div class="dag-node">{{ node.name || node.node_name }}</div>
+      </template>
     </div>
   </div>
 </template>
@@ -138,8 +133,21 @@ const dagNodes = computed(() => {
 .card-dag {
   display: flex;
   align-items: center;
+  gap: 8px;
   margin-top: auto; 
-  padding-top: 16px; 
+  padding-top: 16px;
+  overflow-x: auto;
+  width: 100%;
+  padding-bottom: 6px; /* Espacito por si sale la barra de scroll */
+}
+
+/* Hacemos la barra de scroll horizontal muy finita y elegante */
+.card-dag::-webkit-scrollbar {
+  height: 4px;
+}
+.card-dag::-webkit-scrollbar-thumb {
+  background-color: #CBD5E1;
+  border-radius: 4px;
 }
 
 /* --- NUEVOS ESTILOS DE SELECCIÓN --- */
@@ -263,12 +271,12 @@ const dagNodes = computed(() => {
   padding-top: 16px; /* Un poco más de espacio respecto al texto superior */
 }
 
-.dag-circle {
+.start-circle {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
   border: 1px solid #94A3B8;
-  flex-shrink: 0;
+  border-radius: 50%;
+  flex-shrink: 0; /* Evita que el círculo se deforme */
 }
 
 .dag-step {
@@ -278,29 +286,18 @@ const dagNodes = computed(() => {
 
 .dag-arrow {
   color: #94A3B8;
-  margin: 0 8px; /* Separación perfecta de la flecha */
   font-size: 14px;
+  flex-shrink: 0; /* Evita que la flecha se aplaste */
 }
 
-.dag-box {
-  background: #FFFFFF;
-  border: 1px solid #94A3B8;
+.dag-node {
+  border: 1px solid #CBD5E1;
   border-radius: 4px;
-  padding: 6px 12px; /* Un poco más de aire por dentro */
-  font-size: 11px;
-  font-weight: 500;
-  color: #334155;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  max-width: 120px; /* Para que nombres largos no rompan la carta */
-  text-align: center;
-}
-
-.dag-more {
-  padding: 6px 12px;
-  min-width: 32px;
-  text-align: center;
-  color: #64748B;
+  padding: 4px 8px; /* Un poco más compactas */
+  font-size: 11px;  /* Texto ligeramente más pequeño */
+  color: #1E293B;
+  background: white;
+  white-space: nowrap; /* Impide que el texto baje a la siguiente línea */
+  flex-shrink: 0; /* Impide que la caja se encoja */
 }
 </style>
