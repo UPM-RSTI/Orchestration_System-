@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import styles from './Header.module.css'
 
 const currentDate = ref(new Date())
 
@@ -37,7 +36,7 @@ const dateString = computed(() =>
     .toLowerCase()
 )
 
-// Handlers (evita "is not defined" en el template) [web:51]
+// Handlers
 function onClockClick() {
   // TODO: acción
 }
@@ -50,63 +49,64 @@ function onSettingsClick() {
 </script>
 
 <template>
-  <div :class="styles.header">
-    <img src="/Logo.svg" :class="styles.headerLogoIcon" alt="Logo" />
+  <div class="header">
+    <img src="/Logo.svg" class="headerLogoIcon" alt="Logo" />
 
-    <div :class="styles.headerClockelement">
-      <img src="/Clock.svg" :class="styles.timeClockIcon" alt="Clock" />
-      <div :class="styles.textContent">
-        <div :class="styles.utc">{{ timeString }} UTC</div>
-        <div :class="styles.monthDayYear">{{ dateString }}</div>
+    <div class="headerClockelement">
+      <img src="/Clock.svg" class="timeClockIcon" alt="Clock" />
+      <div class="textContent">
+        <div class="utc">{{ timeString }} UTC</div>
+        <div class="monthDayYear">{{ dateString }}</div>
       </div>
     </div>
 
-    <div :class="styles.headerRightpanel">
-      <!-- Iconos como botones -->
-      <div :class="styles.textContent">
+    <div class="headerRightpanel">
+      <div class="textContent">
         <button
           type="button"
-          :class="styles.iconButton"
+          class="iconButton"
           aria-label="Reloj"
           @click="onClockClick"
         >
-          <img src="/Clock.svg" :class="styles.timeClockIcon" alt="" />
+          <img src="/Clock.svg" class="timeClockIcon" alt="" />
         </button>
 
         <button
           type="button"
-          :class="styles.iconButton"
+          class="iconButton"
           aria-label="Herramientas"
           @click="onWrenchClick"
         >
-          <img src="/Wrench.svg" :class="styles.timeClockIcon" alt="" />
+          <img src="/Wrench.svg" class="timeClockIcon" alt="" />
         </button>
 
         <button
           type="button"
-          :class="styles.iconButton"
+          class="iconButton"
           aria-label="Ajustes"
           @click="onSettingsClick"
         >
-          <img src="/Settings.svg" :class="styles.timeClockIcon" alt="" />
+          <img src="/Settings.svg" class="timeClockIcon" alt="" />
         </button>
       </div>
 
-      <div :class="styles.menubarItem">
-        <div :class="styles.avatar">
-          <img src="/User.svg" :class="styles.userUserIcon" alt="User" />
+      <div class="menubarItem">
+        <div class="avatar">
+          <img src="/User.svg" class="userUserIcon" alt="User" />
         </div>
-        <div :class="styles.menuItem">Admin</div>
+        <div class="menuItem">Admin</div>
         
         <button
           type="button"
-          :class="styles.iconButton"
+          class="iconButton"
           aria-label="Herramientas"
           @click="onWrenchClick"
         >
-          <img src="/Down [B].svg" :class="styles.arrowsSingleDownB" alt="Down [B]" />
+          <img src="/Down [B].svg" class="arrowsSingleDownB" alt="Down [B]" />
         </button>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped src="./Header.css"></style>

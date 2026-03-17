@@ -22,7 +22,6 @@ const goBack = () => {
 
     <div class="content-placeholder">
       <h2>Simulations Overview</h2>
-      <p>This view is under construction. Executor implementation goes here.</p>
     </div>
   </div>
 </template>
