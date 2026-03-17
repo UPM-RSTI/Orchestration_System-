@@ -371,9 +371,9 @@ const runPipeline = () => {
   });
 };
 
-//CAMBIAR CUANDO ESTE EL EXECUTOR
+
 const handleOverview = () => {
-  alert('EXECUTOR NO IMPLEMENTADO');
+  router.push('/execution/simulations');
 };
 </script>
 

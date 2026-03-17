@@ -147,9 +147,8 @@ const handleDelete = () => {
   setTimeout(() => { showToast.value = false; }, 3500);
 };
 
-// CAMBIAR CUANDO ESTE EL EXECUTOR
 const handleOverview = () => {
-  alert('EXECUTOR NO IMPLEMENTADO');
+  router.push('/execution/simulations');
 };
 
 // LÓGICA PARA IMPORTAR

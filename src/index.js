@@ -2,7 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router';
 
 // Asegúrate de que las rutas apuntan a tu carpeta correcta (components o views)
 import PipelinesList from './components/PipelinesList.vue'; 
-import PipelineDesigner from './components/PipelineDesigner.vue'; // <-- Tu archivo unificado
+import PipelineDesigner from './components/PipelineDesigner.vue';
+import PipelineExecutor from './components/PipelineExecutor.vue';
 
 const routes = [
   {
@@ -21,6 +22,12 @@ const routes = [
     path: '/detailed/pipelines/:id/edit',
     name: 'EditPipeline',
     component: PipelineDesigner 
+  },
+  {
+    // Ruta para Executor (Vista general)
+    path: '/execution/simulations',
+    name: 'PipelineExecutor',
+    component: PipelineExecutor 
   }
 ];
 
