@@ -359,18 +359,64 @@ const savePipeline = (navigateBack = true) => {
   }
 };
 
+// --- EJECUTAR PIPELINE Y CREAR SIMULACIÓN ---
 const runPipeline = () => {
-  pipelineStatus.value = 'tested'; 
-  savePipeline(true);
-  
-  openModal({
-    title: 'Execution Successful',
-    message: `The pipeline <b>${pipelineId.value}</b> has been successfully executed. The status is now <b>Tested</b>.`,
-    buttonText: 'Close',
-    action: closeModal
-  });
-};
+  // 1. Guardar estado del pipeline como tested
+  pipelineStatus.value = 'tested';
+  savePipeline(false); // Guardamos sin navegar
 
+  // 2. Lógica para generar las iniciales (Ej: "Mi Pipeline (1)" -> Base: "Mi Pipeline", Suffix: "(1)" -> Initials: "MP")
+  const match = pipelineId.value.match(/^(.*?)(?:\s*(\(\d+\)))?$/);
+  const baseName = match ? match[1].trim() : pipelineId.value.trim();
+  const suffix = match && match[2] ? match[2] : '';
+  
+  const initials = baseName
+    .split(/[\s_-]+/)
+    .map(word => word.charAt(0))
+    .filter(Boolean)
+    .join('')
+    .toUpperCase();
+
+  const simPrefix = `SIM-${initials}${suffix}-`;
+
+  // 3. Buscar en la "Base de Datos" de simulaciones para calcular el siguiente número
+  const savedSims = localStorage.getItem('simulations_db');
+  let simulations = savedSims ? JSON.parse(savedSims) : [];
+
+  const relatedSims = simulations.filter((s: any) => s.simulation_id.startsWith(simPrefix));
+  let nextNum = 1;
+
+  if (relatedSims.length > 0) {
+    const nums = relatedSims.map((s: any) => {
+      const parts = s.simulation_id.split('-');
+      const lastPart = parts[parts.length - 1];
+      return parseInt(lastPart, 10) || 0;
+    });
+    nextNum = Math.max(...nums) + 1;
+  }
+
+  const newSimId = `${simPrefix}${nextNum.toString().padStart(3, '0')}`;
+
+  // 4. Crear el objeto Simulación basado en tu esquema JSON
+  const newSimulation = {
+    simulation_id: newSimId,
+    pipeline_id: pipelineId.value,
+    pipeline_name: pipelineId.value,
+    status: 'Running',
+    mission_characterization_id: "MC-SILENTNODE-2025-01",
+    metadata: {
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      created_by: "current-user"
+    }
+  };
+
+  // 5. Guardar en LocalStorage y navegar al Executor
+  simulations.push(newSimulation);
+  localStorage.setItem('simulations_db', JSON.stringify(simulations));
+
+  router.push('/execution/simulations');
+};
 
 const handleOverview = () => {
   router.push('/execution/simulations');
