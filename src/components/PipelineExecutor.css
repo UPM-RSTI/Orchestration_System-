@@ -1,0 +1,186 @@
+/* Contenedor principal de la vista */
+.executor-view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: 100%;
+}
+
+/* Breadcrumbs */
+.breadcrumbs {
+  font-size: 12px;
+  color: #0F92A3;
+  margin-bottom: 8px;
+}
+.breadcrumbs span:not(.active) { cursor: pointer; }
+.breadcrumbs .active { color: #334155; }
+
+/* Nav Superior */
+.top-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-back {
+  background: none;
+  border: none;
+  color: #0F92A3;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  font-size: 14px;
+}
+
+.btn-primary {
+  background-color: #0F92A3;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn-primary:hover {
+  background-color: #0d7a8a;
+}
+
+/* Toolbar (Texto y Acciones) */
+.toolbar-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.search-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-input input {
+  padding: 6px 30px 6px 12px;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  font-size: 13px;
+  width: 300px; /* Un poco más largo para la vista del executor */
+}
+
+.search-icon {
+  position: absolute;
+  right: 8px;
+  font-size: 12px;
+  color: #94A3B8;
+  display: flex;
+  align-items: center;
+}
+
+/* Botones de Acción (Estilo idéntico a PipelinesList) */
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-action {
+  background: none;
+  border: none;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #0F92A3; 
+  font-weight: 500;
+  transition: all 0.2s;
+  overflow: hidden; 
+}
+
+.btn-action img {
+  filter: drop-shadow(#0F92A3 0px -40px); 
+  transform: translateY(40px); 
+  transition: all 0.2s;
+}
+
+.btn-action:hover:not(.disabled) {
+  opacity: 0.8;
+}
+
+.btn-action.disabled {
+  color: #CBD5E1; 
+  cursor: not-allowed;
+}
+
+.btn-action.disabled img {
+  filter: drop-shadow(#CBD5E1 0px -40px); 
+}
+
+/* Contenedor Grid / Table */
+.table-container {
+  background: white;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.data-grid { width: 100%; border-collapse: collapse; text-align: left; }
+.data-grid th { background: #F8FAFB; padding: 12px 16px; font-size: 13px; color: #64748B; font-weight: 600; border-bottom: 1px solid #CBD5E1; }
+.data-grid td { padding: 16px; font-size: 13px; color: #1E293B; border-bottom: 1px solid #F1F5F9; vertical-align: middle; cursor: pointer; }
+.data-grid tr:last-child td { border-bottom: none; }
+.data-grid tr:hover td { background-color: #F8FAFB; }
+
+/* Fila Seleccionada */
+.data-grid tr.selected-row td {
+  background-color: #E0F7FA;
+  border-bottom-color: #0F92A3;
+}
+
+.fw-bold { font-weight: 600; }
+.text-teal { color: #0F92A3; }
+.text-gray { color: #64748B; }
+
+.empty-state {
+  text-align: center;
+  color: #94A3B8;
+  padding: 32px !important;
+  font-style: italic;
+  cursor: default !important;
+}
+
+/* Botón View Details en la tabla */
+.btn-details {
+  background: white;
+  border: 1px solid #CBD5E1;
+  color: #334155;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-details:hover { border-color: #0F92A3; color: #0F92A3; }
+
+/* Status Badges */
+.status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+.status-badge.running { background: #E0F2FE; color: #0369A1; }
+.status-badge.running .status-dot { background: #0EA5E9; box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2); animation: pulse 1.5s infinite; }
+
+.status-badge.finished { background: #DCFCE7; color: #15803D; }
+.status-badge.finished .status-dot { background: #22C55E; }
+
+.status-badge.error { background: #FEE2E2; color: #B91C1C; }
+.status-badge.error .status-dot { background: #EF4444; }
+
+.status-badge.paused { background: #FEF3C7; color: #B45309; }
+.status-badge.aborted { background: #F1F5F9; color: #475569; }
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.4); }
+  70% { box-shadow: 0 0 0 4px rgba(14, 165, 233, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); }
+}
