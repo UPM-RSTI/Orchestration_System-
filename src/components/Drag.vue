@@ -2,7 +2,8 @@
 import { ref } from 'vue';
 
 const emit = defineEmits<{
-  (e: 'close'): void
+  (e: 'close'): void;
+  (e: 'imported'): void; // <-- Nuevo evento para avisar de que hemos guardado algo
 }>();
 
 const isDragging = ref(false);
@@ -49,11 +50,90 @@ const validateAndSetFile = (file: File) => {
   selectedFile.value = file;
 };
 
+// --- LÓGICA DE IMPORTACIÓN REAL PONE POSICIONES A LAS CAJAS NEGRAS ---
 const handleSave = () => {
-  if (selectedFile.value) {
-    console.log('Guardando:', selectedFile.value.name);
-    emit('close');
+  if (!selectedFile.value) return;
+
+  if (!selectedFile.value.name.toLowerCase().endsWith('.json')) {
+    fileError.value = "Por el momento solo soportamos importar archivos .json";
+    return;
   }
+
+  const reader = new FileReader();
+  
+  reader.onload = (e) => {
+    try {
+      const content = e.target?.result as string;
+      const parsedData = JSON.parse(content);
+
+      const savedData = localStorage.getItem('pipelines_db');
+      let currentPipelines = savedData ? JSON.parse(savedData) : [];
+
+      const pipelinesToImport = Array.isArray(parsedData) ? parsedData : [parsedData];
+
+      pipelinesToImport.forEach(newPipeline => {
+        // 1. Evitar IDs duplicados
+        let baseId = newPipeline.pipeline_id || 'IMPORTED-PIPELINE';
+        let newId = baseId;
+        let counter = 1;
+        while (currentPipelines.some((p: any) => p.pipeline_id === newId)) {
+          newId = `${baseId} (${counter})`;
+          counter++;
+        }
+        newPipeline.pipeline_id = newId;
+        
+        // 2. Etiqueta de importado
+        if (!newPipeline.metadata) newPipeline.metadata = {};
+        newPipeline.metadata.tags = ["imported"];
+
+        // 3. NORMALIZACIÓN DE NODOS (Para que se vean en el lienzo)
+        if (newPipeline.pipeline_nodes && Array.isArray(newPipeline.pipeline_nodes)) {
+          let currentX = 150; // Posición inicial X
+          const startY = 250; // Posición inicial Y (centro del lienzo)
+
+          newPipeline.pipeline_nodes = newPipeline.pipeline_nodes.map((node: any) => {
+            const uiNode = { ...node };
+            // Adaptamos IDs y nombres del JSON oficial al formato del frontend
+            uiNode.instanceId = uiNode.instanceId || uiNode.node_id || (Date.now() + Math.random());
+            uiNode.name = uiNode.name || uiNode.node_name || 'Unknown Node';
+            
+            // Si no tiene coordenadas (es un JSON externo), se las asignamos en fila
+            if (uiNode.x === undefined || uiNode.y === undefined) {
+              uiNode.x = currentX;
+              uiNode.y = startY;
+              currentX += 300; // Espaciamos cada nodo 300px hacia la derecha
+            }
+            return uiNode;
+          });
+        }
+
+        // 4. NORMALIZACIÓN DE CONEXIONES (Para que las flechas funcionen)
+        if (newPipeline.pipeline_connections && Array.isArray(newPipeline.pipeline_connections)) {
+          newPipeline.pipeline_connections = newPipeline.pipeline_connections.map((conn: any) => {
+            const uiConn = { ...conn };
+            uiConn.id = uiConn.id || uiConn.connection_id || `conn-${Date.now() + Math.random()}`;
+            // Adaptamos los campos source/target del JSON oficial
+            uiConn.source = uiConn.source || uiConn.source_node_id;
+            uiConn.target = uiConn.target || uiConn.target_node_id;
+            return uiConn;
+          });
+        }
+
+        currentPipelines.push(newPipeline);
+      });
+
+      localStorage.setItem('pipelines_db', JSON.stringify(currentPipelines));
+      
+      emit('imported');
+      emit('close');
+
+    } catch (error) {
+      console.error(error);
+      fileError.value = "Error al leer el archivo. Asegúrate de que es un JSON válido.";
+    }
+  };
+
+  reader.readAsText(selectedFile.value);
 };
 </script>
 
@@ -68,7 +148,7 @@ const handleSave = () => {
 
       <div :class="$style.modalBody">
         <p :class="$style.modalDescription">
-          Drag & drop a compatible file with one of the following extensions: <strong>.json .xml</strong>.
+          Drag & drop a compatible file with one of the following extensions: <strong>.json</strong>.
         </p>
 
         <div 
@@ -81,25 +161,24 @@ const handleSave = () => {
              <img src="/Upload.svg" :class="$style.iconUpload" alt="Upload Icon" />
              <span style="font-weight: 700;">Drag & Drop</span>
              <span style="font-size: 12px; color: #888;">File limit is {{ MAX_SIZE_MB }} MB</span>
-             <span style="font-size: 10px; color: #666;">.JSON, .XML</span>
-             <span style="font-size: 12px; color: #888;">or</span>
-             
+             <span style="font-size: 10px; color: #666;">.JSON</span>
+             <span style="font-size: 12px; color: #888;">or</span>             
              <label :class="$style.browseLabel">
                 Browse files
-                <input type="file" accept=".json,.xml" @change="onFileSelect" hidden>
+                <input type="file" accept=".json" @change="onFileSelect" hidden>
              </label>
           </div>
 
           <div v-else :class="$style.dropZoneContent">
-            <div :class="$style.iconUpload"></div>
+            <div :class="$style.iconUpload">📄</div>
             <strong>{{ selectedFile.name }}</strong>
-            <button @click="selectedFile = null" :class="$style.browseLabel" style="background:none; border:none;">
-              Cambiar archivo
+            <button @click="selectedFile = null" :class="$style.browseLabel" style="background:none; border:none; margin-top:8px;">
+              Change file
             </button>
           </div>
         </div>
         
-        <p v-if="fileError" :class="$style.errorMsg">{{ fileError }}</p>
+        <p v-if="fileError" :class="$style.errorMsg" style="color: #EF4444; font-size: 12px; margin-top: 8px;">{{ fileError }}</p>
       </div>
 
       <div :class="$style.modalFooter">

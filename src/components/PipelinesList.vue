@@ -151,6 +151,25 @@ const handleDelete = () => {
 const handleOverview = () => {
   alert('EXECUTOR NO IMPLEMENTADO');
 };
+
+// LÓGICA PARA IMPORTAR
+const handleImportSuccess = () => {
+  // 1. Cerramos el modal
+  showImportModal.value = false;
+  
+  // 2. Recargamos la lista desde el LocalStorage
+  const savedData = localStorage.getItem('pipelines_db');
+  if (savedData) {
+    pipelinesList.value = JSON.parse(savedData);
+  }
+
+  // 3. Mostramos el Toast dinámico de éxito
+  toastPipelineId.value = 'File';
+  toastAction.value = 'imported successfully';
+  showToast.value = true;
+
+  setTimeout(() => { showToast.value = false; }, 3500);
+};
 </script>
 
 <template>
@@ -265,6 +284,7 @@ const handleOverview = () => {
       <Drag 
         v-if="showImportModal" 
         @close="showImportModal = false" 
+        @imported="handleImportSuccess" 
       />
     </Teleport>
 
