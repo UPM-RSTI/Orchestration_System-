@@ -156,7 +156,7 @@ const handleSave = () => {
 
       <div :class="$style.modalBody">
         <p :class="$style.modalDescription">
-          Drag & drop a compatible file with one of the following extensions: <strong>.json .xml</strong>.
+          Drag & drop a compatible file with one of the following extensions: <strong>.json</strong>.
         </p>
 
         <div 
@@ -169,17 +169,17 @@ const handleSave = () => {
              <img src="/Upload.svg" :class="$style.iconUpload" alt="Upload Icon" />
              <span style="font-weight: 700;">Drag & Drop</span>
              <span style="font-size: 12px; color: #888;">File limit is {{ MAX_SIZE_MB }} MB</span>
-             <span style="font-size: 10px; color: #666;">.JSON, .XML</span>
+             <span style="font-size: 10px; color: #666;">.JSON</span>
              <span style="font-size: 12px; color: #888;">or</span>
              
              <label :class="$style.browseLabel">
                 Browse files
-                <input type="file" accept=".json,.xml" @change="onFileSelect" hidden>
+                <input type="file" accept=".json" @change="onFileSelect" hidden>
              </label>
           </div>
 
           <div v-else :class="$style.dropZoneContent">
-            <div :class="$style.iconUpload">📄</div>
+            <div :class="$style.iconUpload"></div>
             <strong>{{ selectedFile.name }}</strong>
             <button @click="selectedFile = null" :class="$style.browseLabel" style="background:none; border:none; margin-top:8px;">
               Change file
