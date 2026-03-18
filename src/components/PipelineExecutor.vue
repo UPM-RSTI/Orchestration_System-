@@ -7,6 +7,10 @@ const simulationsList = ref<any[]>([]);
 const searchQuery = ref('');
 const selectedSimulationId = ref<string | null>(null);
 
+const showToast = ref(false);
+const toastSimulationId = ref('');
+const toastAction = ref('');
+
 onMounted(() => {
   loadSimulations();
 });
@@ -54,7 +58,7 @@ const toggleSelection = (id: string) => {
   }
 };
 
-// --- LÓGICA DE BOTONES Y ESTADOS (Basado en el YAML) ---
+// --- LÓGICA DE BOTONES Y ESTADOS ---
 const selectedSim = computed(() => 
   simulationsList.value.find(s => s.simulation_id === selectedSimulationId.value)
 );
@@ -89,7 +93,6 @@ const handleStop = () => {
 
 const handleRestart = () => {
   if (canRestart.value && selectedSim.value) {
-    // Buscar el siguiente número para esta simulación
     const basePrefix = selectedSim.value.simulation_id.substring(0, selectedSim.value.simulation_id.lastIndexOf('-') + 1);
     
     const relatedSims = simulationsList.value.filter(s => s.simulation_id.startsWith(basePrefix));
@@ -101,26 +104,36 @@ const handleRestart = () => {
 
     const newSimId = `${basePrefix}${nextNum.toString().padStart(3, '0')}`;
     
-    // Crear copia exacta pero en Running
     const newSim = JSON.parse(JSON.stringify(selectedSim.value));
     newSim.simulation_id = newSimId;
     newSim.status = 'Running';
     newSim.metadata.created_at = new Date().toISOString();
     newSim.metadata.updated_at = new Date().toISOString();
 
-    simulationsList.value.unshift(newSim); // Añadir al principio
+    simulationsList.value.unshift(newSim); 
     syncDatabase();
-    selectedSimulationId.value = newSimId; // Seleccionar la nueva
+    selectedSimulationId.value = newSimId; 
   }
 };
 
+// --- ELIMINAR CON TOAST ---
 const handleDelete = () => {
   if (canDelete.value && selectedSim.value) {
-    const isConfirmed = confirm(`Are you sure you want to delete ${selectedSimulationId.value}?`);
+    const idToDelete = selectedSimulationId.value; // Guardamos el ID antes de borrarlo
+    const isConfirmed = confirm(`Are you sure you want to delete ${idToDelete}?`);
+    
     if (isConfirmed) {
-      simulationsList.value = simulationsList.value.filter(s => s.simulation_id !== selectedSimulationId.value);
+      simulationsList.value = simulationsList.value.filter(s => s.simulation_id !== idToDelete);
       selectedSimulationId.value = null;
       syncDatabase();
+
+      // Mostramos el Toast dinámico de éxito
+      toastSimulationId.value = idToDelete as string;
+      toastAction.value = 'deleted';
+      showToast.value = true;
+
+      // Ocultamos el Toast después de 3.5 segundos
+      setTimeout(() => { showToast.value = false; }, 3500);
     }
   }
 };
@@ -141,24 +154,24 @@ const handleDelete = () => {
     <div class="toolbar-section">
       <div class="search-input">
         <input type="text" placeholder="Search by Simulation ID or Pipeline ID..." v-model="searchQuery" />
-        <span class="search-icon"><img src="/public/Search.svg"></span>
+        <span class="search-icon"><img src="/Search.svg"></span>
       </div>
       
       <div class="action-buttons">
         <button class="btn-action" :class="{ disabled: !canPlay }" @click="handlePlay">
-          <img src="/public/actions/Play.svg" alt="Play"> Play
+          <img src="/actions/Play.svg" alt="Play"> Play
         </button>
         <button class="btn-action" :class="{ disabled: !canPause }" @click="handlePause">
-          <img src="/public/actions/Pause.svg" alt="Pause"> Pause
+          <img src="/actions/Pause.svg" alt="Pause"> Pause
         </button>
         <button class="btn-action" :class="{ disabled: !canStop }" @click="handleStop">
-          <img src="/public/actions/Stop.svg" alt="Stop"> Stop
+          <img src="/actions/Stop.svg" alt="Stop"> Stop
         </button>
         <button class="btn-action" :class="{ disabled: !canRestart }" @click="handleRestart">
-          <img src="/public/actions/Restart.svg" alt="Restart"> Restart
+          <img src="/actions/Restart.svg" alt="Restart"> Restart
         </button>
         <button class="btn-action" :class="{ disabled: !canDelete }" @click="handleDelete">
-          <img src="/public/actions/Delete.svg" alt="Delete"> Delete
+          <img src="/actions/Delete.svg" alt="Delete"> Delete
         </button>
       </div>
     </div>
@@ -167,7 +180,7 @@ const handleDelete = () => {
       <table class="data-grid">
         <thead>
           <tr>
-            <th>Simulation ID</th>
+            <!-- <th>Simulation ID</th>
             <th>Problem ID / Title</th>
             <th>Mission Characterization ID</th>
             <th>Baseline Mission</th>
@@ -176,12 +189,16 @@ const handleDelete = () => {
             <th>Excursions</th>
             <th>Pipeline ID</th>
             <th>Pipeline Name / Purpose</th>
+            <th>Status</th> -->
+            <th>Simulation ID</th>
+            <th>Pipeline ID</th>
             <th>Status</th>
+            <th>Created At</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="filteredSimulations.length === 0">
-            <td colspan="5" class="empty-state">No simulations found.</td>
+            <td colspan="10" class="empty-state">No simulations found.</td>
           </tr>
           <tr 
             v-for="sim in filteredSimulations" 
@@ -198,13 +215,32 @@ const handleDelete = () => {
               </span>
             </td>
             <td class="text-gray">{{ formatDate(sim.metadata.created_at) }}</td>
-            <td>
+            <!-- <td>
               <button class="btn-details" @click.stop>View Details</button>
-            </td>
+            </td> -->
           </tr>
         </tbody>
       </table>
     </div>
+
+    <Teleport to="body">
+      <transition name="toast-slide">
+        <div v-if="showToast" class="success-toast">
+          <div class="toast-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#65A30D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+              <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+          </div>
+          <div class="toast-content">
+            <h4>Success</h4>
+            <p><strong>{{ toastSimulationId }}</strong> {{ toastAction }}</p>
+          </div>
+          <button class="toast-close" @click="showToast = false">✕</button>
+        </div>
+      </transition>
+    </Teleport>
+
   </div>
 </template>
 

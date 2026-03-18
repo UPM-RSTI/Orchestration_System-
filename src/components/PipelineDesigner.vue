@@ -453,10 +453,10 @@ const handleOverview = () => {
       ></h2>
       
       <div class="pipeline-actions">
-        <button class="btn-outline-teal" @click="handleBackOrCancel"><img src="/public/actions/Close.svg"> Cancel</button>
-        <button class="btn-primary" @click="savePipeline(false)"><img src="/public/actions/Save.svg"> Save Changes</button>
-        <button class="btn-outline-teal" @click="exportPipeline"><img src="/public/actions/Export.svg"> Export</button>
-        <button class="btn-outline-teal" @click="runPipeline"><img src="/public/actions/Play.svg"> Run</button>
+        <button class="btn-outline-teal" @click="handleBackOrCancel"><img src="/actions/Close.svg"> Cancel</button>
+        <button class="btn-primary" @click="savePipeline(false)"><img src="/actions/Save.svg"> Save Changes</button>
+        <button class="btn-outline-teal" @click="exportPipeline"><img src="/actions/Export.svg"> Export</button>
+        <button class="btn-outline-teal" @click="runPipeline"><img src="/actions/Play.svg"> Run</button>
       </div>
     </div>
 
@@ -476,8 +476,8 @@ const handleOverview = () => {
           <div class="box-header"><h3>Mission Analysis Pipeline Viewer</h3></div>
           <div class="canvas-area" ref="canvasRef" @dragover.prevent @drop="onDrop" @mousedown.self="onCanvasMouseDown" @mousemove="onCanvasMouseMove" @mouseup="onCanvasMouseUp" @mouseleave="onCanvasMouseUp">
             <div class="canvas-controls">
-              <button @click="handleHelpAlert"><img src="/public/actions/BotonQueNoSeQueHace.svg" alt="Ayuda"></button>
-              <div class="search-wrapper"><button class="search-icon" @click="showSearch = !showSearch"><img src="/public/Search.svg" alt="Search"></button><input v-if="showSearch" v-model="canvasSearchQuery" type="text" placeholder="Find model..." class="canvas-search-input"/></div>
+              <button @click="handleHelpAlert"><img src="/actions/BotonQueNoSeQueHace.svg" alt="Ayuda"></button>
+              <div class="search-wrapper"><button class="search-icon" @click="showSearch = !showSearch"><img src="/Search.svg" alt="Search"></button><input v-if="showSearch" v-model="canvasSearchQuery" type="text" placeholder="Find model..." class="canvas-search-input"/></div>
               <button @click="zoomIn">+</button><button @click="zoomOut">-</button><button @click="toggleFullscreen">⛶</button>
             </div>
 

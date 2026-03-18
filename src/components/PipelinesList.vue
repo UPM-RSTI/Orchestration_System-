@@ -211,7 +211,7 @@ const handleImportSuccess = () => {
       <div class="toolbar-actions">
         <div class="search-input">
           <input type="text" placeholder="Search..." v-model="searchQuery" />
-          <span class="search-icon"><img src="/public/Search.svg"></span>
+          <span class="search-icon"><img src="/Search.svg"></span>
         </div>
         
         <div class="action-buttons">
@@ -220,7 +220,7 @@ const handleImportSuccess = () => {
            :class="{ disabled: !selectedPipelineId }"
            @click="handleEditClick"
           >
-            <img src="/public/actions/Edit.svg">Edit
+            <img src="/actions/Edit.svg">Edit
           </button>
           
           <button 
@@ -228,7 +228,7 @@ const handleImportSuccess = () => {
             :class="{ disabled: !selectedPipelineId }"
             @click="handleDelete"
            >
-            <img src="/public/actions/Delete.svg">Delete
+            <img src="/actions/Delete.svg">Delete
           </button>
           
           <button 
@@ -236,7 +236,7 @@ const handleImportSuccess = () => {
             :class="{ disabled: !selectedPipelineId }"
             @click="handleDuplicate"
           >
-            <img src="/public/actions/Duplicate.svg">Duplicate
+            <img src="/actions/Duplicate.svg">Duplicate
           </button>
           
           <button 
@@ -244,7 +244,7 @@ const handleImportSuccess = () => {
             :class="{ disabled: !selectedPipelineId }"
             @click="handleExport"
           >
-          <img src="/public/actions/Export.svg">Export
+          <img src="/actions/Export.svg">Export
           </button>
           
           <button 
@@ -252,7 +252,7 @@ const handleImportSuccess = () => {
             :class="{ 'disabled': selectedPipelineId, 'text-teal': !selectedPipelineId }" 
             @click="handleImportClick"
           >
-            <img src="/public/actions/Import.svg">Import
+            <img src="/actions/Import.svg">Import
           </button>
 
           <button 
