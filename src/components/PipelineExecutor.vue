@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -11,16 +11,28 @@ const showToast = ref(false);
 const toastSimulationId = ref('');
 const toastAction = ref('');
 
+// Variable para guardar el temporizador
+let statusCheckInterval: any = null;
+
 onMounted(() => {
   loadSimulations();
+  
+  // Revisar cada 5 segundos si alguna simulación ha terminado
+  statusCheckInterval = setInterval(checkRunningSimulations, 5000);
+});
+
+onUnmounted(() => {
+  // Limpiar el temporizador al salir de la vista
+  if (statusCheckInterval) clearInterval(statusCheckInterval);
 });
 
 const loadSimulations = () => {
   const savedSims = localStorage.getItem('simulations_db');
   if (savedSims) {
     try {
+      // Cargamos de antiguo a nuevo (las nuevas aparecen abajo)
       simulationsList.value = JSON.parse(savedSims).sort((a: any, b: any) => {
-        return new Date(b.metadata.created_at).getTime() - new Date(a.metadata.created_at).getTime();
+        return new Date(a.metadata.created_at).getTime() - new Date(b.metadata.created_at).getTime();
       });
     } catch (e) {
       console.error("Error parsing simulations", e);
@@ -38,6 +50,33 @@ const formatDate = (dateString: string) => {
     hour: '2-digit', minute: '2-digit', second: '2-digit' 
   };
   return new Date(dateString).toLocaleDateString('en-US', options);
+};
+
+// --- LÓGICA AUTOMÁTICA DE 1 MINUTO ---
+const checkRunningSimulations = () => {
+  let hasChanges = false;
+  const now = new Date().getTime();
+
+  simulationsList.value.forEach(sim => {
+    if (sim.status === 'Running') {
+      // Usamos updated_at (o created_at si no existe) para saber cuándo empezó a correr
+      const startTime = new Date(sim.metadata?.updated_at || sim.metadata?.created_at).getTime();
+      const diffInMilliseconds = now - startTime;
+
+      // Si ha pasado más de 1 minuto (60000 milisegundos)
+      if (diffInMilliseconds >= 60000) {
+        sim.status = 'Finished';
+        if (sim.metadata) {
+          sim.metadata.updated_at = new Date().toISOString();
+        }
+        hasChanges = true;
+      }
+    }
+  });
+
+  if (hasChanges) {
+    syncDatabase(); // Guardamos si alguna ha cambiado a Finished
+  }
 };
 
 // --- LÓGICA DE FILTRADO Y SELECCIÓN ---
@@ -73,6 +112,10 @@ const canDelete = computed(() => ['Finished', 'Aborted', 'Error'].includes(selec
 const handlePlay = () => {
   if (canPlay.value && selectedSim.value) {
     selectedSim.value.status = 'Running';
+    // Actualizamos el tiempo para que el minuto cuente desde que le damos a Play
+    if (selectedSim.value.metadata) {
+      selectedSim.value.metadata.updated_at = new Date().toISOString();
+    }
     syncDatabase();
   }
 };
@@ -93,33 +136,25 @@ const handleStop = () => {
 
 const handleRestart = () => {
   if (canRestart.value && selectedSim.value) {
-    const basePrefix = selectedSim.value.simulation_id.substring(0, selectedSim.value.simulation_id.lastIndexOf('-') + 1);
-    
-    const relatedSims = simulationsList.value.filter(s => s.simulation_id.startsWith(basePrefix));
-    let nextNum = 1;
-    if (relatedSims.length > 0) {
-      const nums = relatedSims.map(s => parseInt(s.simulation_id.split('-').pop() || '0', 10));
-      nextNum = Math.max(...nums) + 1;
+    // Solo reiniciamos su estado a Running (sin crear fila nueva)
+    selectedSim.value.status = 'Running';
+    // Reseteamos el temporizador para que vuelva a contar 1 minuto
+    if (selectedSim.value.metadata) {
+      selectedSim.value.metadata.updated_at = new Date().toISOString();
     }
-
-    const newSimId = `${basePrefix}${nextNum.toString().padStart(3, '0')}`;
-    
-    const newSim = JSON.parse(JSON.stringify(selectedSim.value));
-    newSim.simulation_id = newSimId;
-    newSim.status = 'Running';
-    newSim.metadata.created_at = new Date().toISOString();
-    newSim.metadata.updated_at = new Date().toISOString();
-
-    simulationsList.value.unshift(newSim); 
     syncDatabase();
-    selectedSimulationId.value = newSimId; 
   }
+};
+
+// Acción de ir a detalles
+const goToDetails = (id: string) => {
+  router.push(`/execution/simulations/${id}`);
 };
 
 // --- ELIMINAR CON TOAST ---
 const handleDelete = () => {
   if (canDelete.value && selectedSim.value) {
-    const idToDelete = selectedSimulationId.value; // Guardamos el ID antes de borrarlo
+    const idToDelete = selectedSimulationId.value; 
     const isConfirmed = confirm(`Are you sure you want to delete ${idToDelete}?`);
     
     if (isConfirmed) {
@@ -127,12 +162,10 @@ const handleDelete = () => {
       selectedSimulationId.value = null;
       syncDatabase();
 
-      // Mostramos el Toast dinámico de éxito
       toastSimulationId.value = idToDelete as string;
       toastAction.value = 'deleted';
       showToast.value = true;
 
-      // Ocultamos el Toast después de 3.5 segundos
       setTimeout(() => { showToast.value = false; }, 3500);
     }
   }
@@ -192,8 +225,8 @@ const handleDelete = () => {
             <th>Status</th> -->
             <th>Simulation ID</th>
             <th>Pipeline ID</th>
-            <th>Status</th>
             <th>Created At</th>
+            <th>Status</th>
           </tr>
         </thead>
         <tbody>
@@ -205,20 +238,17 @@ const handleDelete = () => {
             :key="sim.simulation_id"
             :class="{ 'selected-row': selectedSimulationId === sim.simulation_id }"
             @click="toggleSelection(sim.simulation_id)"
+            @dblclick="goToDetails(sim.simulation_id)"
           >
             <td class="fw-bold text-teal">{{ sim.simulation_id }}</td>
             <td>{{ sim.pipeline_id }}</td>
+            <td class="text-gray">{{ formatDate(sim.metadata.created_at) }}</td>
             <td>
               <span class="status-badge" :class="sim.status.toLowerCase()">
-                <span v-if="['Running', 'Finished', 'Error'].includes(sim.status)" class="status-dot"></span>
                 {{ sim.status }}
               </span>
             </td>
-            <td class="text-gray">{{ formatDate(sim.metadata.created_at) }}</td>
-            <!-- <td>
-              <button class="btn-details" @click.stop>View Details</button>
-            </td> -->
-          </tr>
+          </tr> 
         </tbody>
       </table>
     </div>

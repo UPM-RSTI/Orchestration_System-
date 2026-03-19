@@ -415,7 +415,7 @@ const runPipeline = () => {
   simulations.push(newSimulation);
   localStorage.setItem('simulations_db', JSON.stringify(simulations));
 
-  router.push('/execution/simulations');
+  router.push('/execution/simulations/' + newSimId);
 };
 
 const handleOverview = () => {
