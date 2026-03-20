@@ -7,22 +7,22 @@ const router = useRouter();
 // Sacamos el ID de la simulación de la URL (ej: SIM-CD-001)
 const simulationId = route.params.id;
 
-const goBack = () => {
-  router.push('/execution/simulations');
+const goToDesign = () => {
+  router.push('/');
 };
 </script>
 
 <template>
   <div class="detailed-executor-view">
     <nav class="breadcrumbs">
-      <span>Simulation Environment</span> &gt; 
-      <span class="clickable" @click="goBack">Simulations Overview</span> &gt; 
+      <span  class="clickable">Simulation Environment</span> &gt; 
+      <span class="clickable">Simulations Overview</span> &gt; 
       <span class="active">{{ simulationId }}</span>
     </nav>
 
     <div class="top-nav">
-      <button class="btn-back" @click="goBack">&lt; Back to Overview</button>
-      <button class="btn-primary" @click="$router.push('/')">Design</button>
+      <button class="btn-back" @click="$router.back()">&lt; Back</button>
+      <button class="btn-primary" @click="goToDesign">Design</button>
     </div>
 
     <div class="content-placeholder">

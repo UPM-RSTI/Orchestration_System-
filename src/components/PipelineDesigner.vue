@@ -428,7 +428,6 @@ const handleOverview = () => {
     <nav class="breadcrumbs">
       <span>Simulation Environment</span> &gt; 
       <span>Available Pipelines</span> &gt; 
-      <span>Available Pipelines MC-SILENTNODE-2025-01</span> &gt; 
       <span class="active">{{ pipelineId }}</span>
     </nav>
 

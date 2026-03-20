@@ -194,6 +194,9 @@
 .toast-slide-enter-active, .toast-slide-leave-active { transition: all 0.3s ease; }
 .toast-slide-enter-from, .toast-slide-leave-to { opacity: 0; transform: translateX(30px); }
 
+.breadcrumbs .clickable { cursor: pointer; }
+.breadcrumbs .clickable:hover { text-decoration: underline; }
+
 /* Status Badges (Estilo Sólido) */
 .status-badge { 
   display: inline-flex; 

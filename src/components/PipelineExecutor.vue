@@ -175,7 +175,7 @@ const handleDelete = () => {
 <template>
   <div class="executor-view">
     <nav class="breadcrumbs">
-      <span>Simulation Environment</span> &gt; 
+      <span class="clickable">Simulation Environment</span> &gt; 
       <span class="active">Simulations Overview</span>
     </nav>
 

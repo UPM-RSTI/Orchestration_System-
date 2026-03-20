@@ -19,6 +19,14 @@
   color: #334155;
 }
 
+.breadcrumbs .clickable {
+  cursor: pointer;
+}
+
+.breadcrumbs .clickable:hover {
+  text-decoration: underline;
+}
+
 /* Nav Superior */
 .top-nav {
   display: flex;

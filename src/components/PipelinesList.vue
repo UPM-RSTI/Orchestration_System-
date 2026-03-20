@@ -174,10 +174,10 @@ const handleImportSuccess = () => {
 <template>
   <div class="view-container">
     <nav class="breadcrumbs">
-      <span>Simulation Environment</span> &gt; 
-      <span>Overview Archive</span> &gt; 
-      <span>Problem Definition</span> &gt; 
-      <span>Mission Characterization</span> &gt; 
+      <span class="clickable">Simulation Environment</span> &gt; 
+      <span class="clickable">Overview Archive</span> &gt; 
+      <span class="clickable">Problem Definition</span> &gt; 
+      <span class="clickable">Mission Characterization</span> &gt; 
       <span class="active">Pipelines Design</span>
     </nav>
 
