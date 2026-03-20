@@ -1,22 +1,159 @@
 <script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 const route = useRoute();
 const router = useRouter();
 
-// Sacamos el ID de la simulación de la URL (ej: SIM-CD-001)
-const simulationId = route.params.id;
+const simulationId = route.params.id as string;
+const simulation = ref<any>(null);
+const pipeline = ref<any>(null);
+
+// Reloj interno para animar el progreso
+const currentTime = ref(Date.now());
+let timer: any = null;
+
+onMounted(() => {
+  // 1. Cargar la simulación actual
+  const savedSims = localStorage.getItem('simulations_db');
+  if (savedSims) {
+    const sims = JSON.parse(savedSims);
+    simulation.value = sims.find((s: any) => s.simulation_id === simulationId) || null;
+  }
+
+  // 2. Cargar el pipeline asociado
+  if (simulation.value && simulation.value.pipeline_id) {
+    const savedPipes = localStorage.getItem('pipelines_db');
+    if (savedPipes) {
+      const pipes = JSON.parse(savedPipes);
+      pipeline.value = pipes.find((p: any) => p.pipeline_id === simulation.value.pipeline_id) || null;
+    }
+  }
+
+  // 3. Arrancar el reloj visual (se actualiza cada segundo)
+  timer = setInterval(() => {
+    currentTime.value = Date.now();
+  }, 1000);
+});
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer);
+});
 
 const goToDesign = () => {
   router.push('/');
 };
+
+const syncDatabase = () => {
+  const savedSims = localStorage.getItem('simulations_db');
+  if (savedSims && simulation.value) {
+    let sims = JSON.parse(savedSims);
+    const index = sims.findIndex((s: any) => s.simulation_id === simulationId);
+    if (index !== -1) {
+      sims[index] = simulation.value;
+      localStorage.setItem('simulations_db', JSON.stringify(sims));
+    }
+  }
+};
+
+// --- LÓGICA DE ESTADOS Y BOTONES ---
+const canPlay = computed(() => simulation.value?.status === 'Paused');
+const canPause = computed(() => simulation.value?.status === 'Running');
+const canStop = computed(() => ['Running', 'Paused'].includes(simulation.value?.status));
+const canRestart = computed(() => ['Finished', 'Aborted', 'Error'].includes(simulation.value?.status));
+const canDelete = computed(() => ['Finished', 'Aborted', 'Error'].includes(simulation.value?.status));
+
+const handlePlay = () => { 
+  if (canPlay.value) { 
+    simulation.value.status = 'Running'; 
+    if (simulation.value.metadata) simulation.value.metadata.updated_at = new Date().toISOString();
+    syncDatabase(); 
+  } 
+};
+const handlePause = () => { if (canPause.value) { simulation.value.status = 'Paused'; syncDatabase(); } };
+const handleStop = () => { if (canStop.value) { simulation.value.status = 'Aborted'; syncDatabase(); } };
+const handleRestart = () => { 
+  if (canRestart.value) { 
+    simulation.value.status = 'Running'; 
+    if (simulation.value.metadata) simulation.value.metadata.updated_at = new Date().toISOString();
+    syncDatabase(); 
+  } 
+};
+const handleDelete = () => {
+  if (canDelete.value) {
+    const isConfirmed = confirm(`Are you sure you want to delete ${simulationId}?`);
+    if (isConfirmed) {
+      const savedSims = localStorage.getItem('simulations_db');
+      if (savedSims) {
+        let sims = JSON.parse(savedSims);
+        sims = sims.filter((s: any) => s.simulation_id !== simulationId);
+        localStorage.setItem('simulations_db', JSON.stringify(sims));
+      }
+      router.push('/execution/simulations');
+    }
+  }
+};
+
+// --- CÁLCULO DE PROGRESO DE LOS NODOS (60 Segundos) ---
+const activeSteps = computed(() => {
+  if (!simulation.value || !pipeline.value?.pipeline_nodes) return 0;
+  const total = pipeline.value.pipeline_nodes.length;
+
+  // Si ya terminó, todos están en verde
+  if (simulation.value.status === 'Finished') return total;
+  
+  // Si está en error o abortado, lo dejamos congelado en el primer nodo
+  if (['Error', 'Aborted'].includes(simulation.value.status)) return 1;
+
+  // Si está pausado, simulamos que se quedó a medias
+  if (simulation.value.status === 'Paused') return Math.max(1, Math.floor(total / 2));
+
+  // Si está corriendo, calculamos el porcentaje sobre 60.000 ms (1 minuto)
+  const start = new Date(simulation.value.metadata?.updated_at || simulation.value.metadata?.created_at).getTime();
+  const elapsed = currentTime.value - start;
+  const progress = Math.min(1, Math.max(0, elapsed / 60000));
+
+  // Devolvemos cuántos nodos deberían estar activos (al menos 1)
+  return Math.min(total, Math.floor(progress * total) + 1);
+});
+
+// --- CONTROLES DEL CANVAS ---
+const showSearch = ref(false);
+const canvasSearchQuery = ref('');
+
+const handleHelpAlert = () => { alert('Canvas Help / Info'); };
+const zoomIn = () => { console.log('Zoom in'); };
+const zoomOut = () => { console.log('Zoom out'); };
+const toggleFullscreen = () => { console.log('Toggle fullscreen'); };
+
+// --- EXTRACCIÓN DE DATOS DEL JSON ---
+const aggregatedData = computed(() => {
+  const data = { inputs: [] as string[], outputs: [] as string[], params: [] as string[] };
+  if (!pipeline.value || !pipeline.value.pipeline_nodes) return data;
+
+  pipeline.value.pipeline_nodes.forEach((node: any) => {
+    if (node.inputs) data.inputs.push(...node.inputs);
+    if (node.outputs) data.outputs.push(...node.outputs);
+    if (node.parameters) data.params.push(...Object.keys(node.parameters));
+  });
+
+  data.inputs = data.inputs.filter((item, index) => data.inputs.indexOf(item) === index);
+  data.outputs = data.outputs.filter((item, index) => data.outputs.indexOf(item) === index);
+  data.params = data.params.filter((item, index) => data.params.indexOf(item) === index);
+  
+  if (data.inputs.length === 0) data.inputs = ['Threat Likelihood vectors'];
+  if (data.outputs.length === 0) data.outputs = ['Risk Matrix'];
+  if (data.params.length === 0) data.params = ['CIA weights', 'CVSS means'];
+
+  return data;
+});
 </script>
 
 <template>
   <div class="detailed-executor-view">
     <nav class="breadcrumbs">
-      <span  class="clickable">Simulation Environment</span> &gt; 
-      <span class="clickable">Simulations Overview</span> &gt; 
+      <span class="clickable" @click="goToDesign">Simulation Environment</span> &gt; 
+      <span class="clickable" @click="$router.back()">Simulations Overview</span> &gt; 
       <span class="active">{{ simulationId }}</span>
     </nav>
 
@@ -25,61 +162,202 @@ const goToDesign = () => {
       <button class="btn-primary" @click="goToDesign">Design</button>
     </div>
 
-    <div class="content-placeholder">
-      <h2>Simulation Details: <span class="text-teal">{{ simulationId }}</span></h2>
-      <p>Detailed execution metrics, node statuses, and logs will go here.</p>
+    <div class="header-actions">
+      <h2>
+        {{ simulationId }} 
+        <span class="text-gray fw-normal">
+          ({{ simulation?.mission_characterization_id || 'MS-SILENTNODE-2025-01' }})
+        </span>
+      </h2>
+      
+      <div class="action-buttons">
+        <button class="btn-action" :class="{ disabled: !canPlay }" @click="handlePlay">
+          <img src="/actions/Play.svg" alt="Play"> Play
+        </button>
+        <button class="btn-action" :class="{ disabled: !canPause }" @click="handlePause">
+          <img src="/actions/Pause.svg" alt="Pause"> Pause
+        </button>
+        <button class="btn-action" :class="{ disabled: !canStop }" @click="handleStop">
+          <img src="/actions/Stop.svg" alt="Stop"> Stop
+        </button>
+        <button class="btn-action" :class="{ disabled: !canRestart }" @click="handleRestart">
+          <img src="/actions/Restart.svg" alt="Restart"> Restart
+        </button>
+        <button class="btn-action" :class="{ disabled: !canDelete }" @click="handleDelete">
+          <img src="/actions/Delete.svg" alt="Delete"> Delete
+        </button>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="left-col">
+        
+        <div class="panel canvas-panel">
+          <h3>Mission Analysis Pipeline</h3>
+          
+          <div class="canvas-controls">
+            <button @click="handleHelpAlert">
+              <img src="/actions/BotonQueNoSeQueHace.svg" alt="Ayuda">
+            </button>
+            <div class="search-wrapper">
+              <button class="search-icon" @click="showSearch = !showSearch">
+                <img src="/Search.svg" alt="Search">
+              </button>
+              <input 
+                v-if="showSearch" 
+                v-model="canvasSearchQuery" 
+                type="text" 
+                placeholder="Find model..." 
+                class="canvas-search-input"
+              />
+            </div>
+            <button @click="zoomIn">+</button>
+            <button @click="zoomOut">-</button>
+            <button @click="toggleFullscreen">⛶</button>
+          </div>
+
+          <div class="mock-canvas" v-if="pipeline && pipeline.pipeline_nodes">
+            <div class="node-circle start"></div>
+            
+            <template v-for="(node, index) in pipeline.pipeline_nodes" :key="node.instanceId || index">
+              <div class="line"></div>
+              <div class="node-box" :class="{ active: index < activeSteps }">
+                {{ node.name || node.node_name }}
+              </div>
+            </template>
+          </div>
+          
+          <div class="mock-canvas" v-else>
+            <p style="color: #64748B; font-size: 13px;">No pipeline data available...</p>
+          </div>
+        </div>
+
+        <div class="bottom-row">
+          <div class="panel steps-panel">
+            <h3>Simulation Steps</h3>
+            <div class="steps-list" v-if="pipeline && pipeline.pipeline_nodes">
+              <span 
+                v-for="(node, index) in pipeline.pipeline_nodes" 
+                :key="'step-' + (node.instanceId || index)" 
+                class="step-badge"
+                :class="{ active: index < activeSteps }"
+              >
+                {{ node.name || node.node_name }}
+              </span>
+            </div>
+          </div>
+
+          <div class="panel chart-panel">
+            <h3>Simulation Resource Usage</h3>
+            <div class="chart-legend">
+              <span>CPU = 10% 1GHz</span>
+              <span>Memory = 50% 8/16 GB</span>
+              <span>Network I/O = 50%/50% 10/10Mbps</span>
+            </div>
+            
+            <div class="chart-area">
+              <div class="y-axis">
+                <span>50</span><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span>
+              </div>
+              <svg viewBox="0 0 500 150" preserveAspectRatio="none" class="mock-chart-svg">
+                <path d="M0,150 L0,120 L40,60 L80,110 L120,80 L140,100 L170,40 L190,80 L220,50 L250,100 L260,70 L290,120 L310,60 L340,110 L360,120 L380,70 L400,100 L420,50 L450,80 L480,20 L500,60 L500,150 Z" fill="#4B6A88" />
+                <line x1="0" y1="30" x2="500" y2="30" stroke="#E2E8F0" stroke-width="1" />
+                <line x1="0" y1="60" x2="500" y2="60" stroke="#E2E8F0" stroke-width="1" />
+                <line x1="0" y1="90" x2="500" y2="90" stroke="#E2E8F0" stroke-width="1" />
+                <line x1="0" y1="120" x2="500" y2="120" stroke="#E2E8F0" stroke-width="1" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="right-col panel">
+        <h3>Simulation Overview</h3>
+        
+        <div class="data-group">
+          <label>Execution Status</label>
+          <div>
+            <span class="status-badge" :class="simulation?.status?.toLowerCase() || 'paused'">
+              {{ simulation?.status || 'Paused' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="data-group">
+          <label>Input Data Samples</label>
+          <div class="tags-container">
+            <span v-for="tag in aggregatedData.inputs" :key="tag" class="data-tag">{{ tag }}</span>
+          </div>
+        </div>
+
+        <div class="data-group">
+          <label>Output Data Samples</label>
+          <div class="tags-container">
+            <span v-for="tag in aggregatedData.outputs" :key="tag" class="data-tag">{{ tag }}</span>
+          </div>
+        </div>
+
+        <div class="data-group">
+          <label>Intermediate Variables and Parameters</label>
+          <div class="tags-container">
+            <span v-for="tag in aggregatedData.params" :key="tag" class="data-tag">{{ tag }}</span>
+          </div>
+        </div>
+
+        <div class="data-group">
+          <label>Execution Error traces</label>
+          <div class="error-table-container">
+            <div class="search-box">
+              <select><option>Search</option></select>
+            </div>
+            <table class="error-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Error ID</th>
+                  <th>Error Type</th>
+                  <th>Error Name</th>
+                  <th>Error Level</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>2025-11-20T<br>11:33:03+00:00</td>
+                  <td>000-000-001</td>
+                  <td>Error Type</td>
+                  <td>Error Name</td>
+                  <td>Low</td>
+                </tr>
+                <tr>
+                  <td>2025-11-20T<br>11:33:03+00:00</td>
+                  <td>000-000-002</td>
+                  <td>Error Type</td>
+                  <td>Error Name</td>
+                  <td>Low</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="data-group logs-group">
+          <label>Execution Logs</label>
+          <div class="logs-container">
+            <div>2025-11-20T11:33:03+00:00 node-3 kubelet[1284]: INFO Starting container runtime sync loop</div>
+            <div>2025-11-20T11:33:03+00:00 node-3 kubelet[1284]: INFO Pulling image "app-lore:1.2.3"</div>
+            <div>2025-11-20T11:33:04+00:00 containerd[932]: INFO Downloaded layer sha256:12afc9... dolor sit amet</div>
+            <div>2025-11-20T11:33:05+00:00 containerd[932]: INFO Unpacked image app-lore:1.2.3 successfully</div>
+            <div>2025-11-20T11:33:05+00:00 kubelet[1284]: INFO Created container app-lore-6c4f5d7b8f-9tm2k</div>
+            <br>
+            <div>2025-11-20T11:33:06+00:00 app-lore[1]: INFO loreipsum init: consectetur adipiscing elit</div>
+            <div>2025-11-20T11:33:07+00:00 app-lore[1]: INFO Connecting to db db-lore-0.lore-space.svc.cluster.local</div>
+            <div>2025-11-20T11:33:07+00:00 app-lore[1]: INFO Database connection established in 142ms</div>
+          </div>
+        </div>
+
+      </div>
     </div>
   </div>
 </template>
 
-<style scoped>
-.detailed-executor-view {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  height: 100%;
-}
-
-.breadcrumbs { font-size: 12px; color: #0F92A3; }
-.breadcrumbs .clickable { cursor: pointer; }
-.breadcrumbs .clickable:hover { text-decoration: underline; }
-.breadcrumbs .active { color: #334155; }
-
-.top-nav { display: flex; justify-content: space-between; align-items: center; }
-.btn-back { background: none; border: none; color: #0F92A3; font-weight: 500; cursor: pointer; padding: 0; }
-
-/* Botón Design */
-.btn-primary {
-  background-color: #0F92A3;
-  color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 4px;
-  font-weight: 500;
-  font-size: 13px;
-  cursor: pointer;
-}
-.btn-primary:hover {
-  background-color: #0d7a8a;
-}
-
-.content-placeholder {
-  background: white;
-  border: 1px dashed #CBD5E1;
-  border-radius: 8px;
-  padding: 40px;
-  text-align: center;
-  color: #64748B;
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.content-placeholder h2 {
-  color: #1E293B;
-  margin-bottom: 8px;
-}
-.text-teal { color: #0F92A3; }
-</style>
+<style scoped src="./DetailedViewExecutor.css"></style>
