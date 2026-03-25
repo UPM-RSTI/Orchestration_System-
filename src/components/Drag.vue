@@ -170,7 +170,6 @@ const handleSave = () => {
              <span style="font-weight: 700;">Drag & Drop</span>
              <span style="font-size: 12px; color: #888;">File limit is {{ MAX_SIZE_MB }} MB</span>
              <span style="font-size: 10px; color: #666;">.JSON</span>
-             <span style="font-size: 12px; color: #888;">or</span>
              
              <label :class="$style.browseLabel">
                 Browse files

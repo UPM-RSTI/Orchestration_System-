@@ -1,4 +1,4 @@
-# T5.6 — Gaps pendientes de **Diseño/Implementación** en Frontend# T5.6 — Gaps pendientes de **Diseño/Implementación 🟥 **Pendiente (diseño e implementación)**
+# T5.6 — Gaps pendientes de **Diseño/Implementación 🟥 **Pendiente (diseño e implementación)**
 > - 🟧 **Pendiente (solo diseño / definición AC)**  
 > - 🟨 **Implementado parcialmente (falta integrar backend / cubrir estados)**  
 > - 🟦 **En observación (depende de backend/arquitectura)**
