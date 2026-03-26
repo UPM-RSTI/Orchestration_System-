@@ -121,7 +121,7 @@ const activeSteps = computed(() => {
 const showSearch = ref(false);
 const canvasSearchQuery = ref('');
 
-const handleHelpAlert = () => { alert('Canvas Help / Info'); };
+const handleHelpAlert = () => { alert('Preguntar para que sirvo :)'); };
 const zoomIn = () => { console.log('Zoom in'); };
 const zoomOut = () => { console.log('Zoom out'); };
 const toggleFullscreen = () => { console.log('Toggle fullscreen'); };
