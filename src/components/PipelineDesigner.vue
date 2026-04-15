@@ -20,11 +20,12 @@ const toastAction = ref('');
 
 // --- CONSTANTE DE MODELOS RESTAURADA CON TODOS TUS DETALLES ---
 const availableModels = ref([
+  // --- MODELOS ORIGINALES (Mantenidos) ---
   { 
     id: 'm1', name: 'Cyber ISR', desc: 'Normalize sensor/telemetry and intelligence feeds.',
     inputs: ['Sensor nodes', 'Network telemetry'], outputs: ['Intel signal score'],
     intermediate: ['Cross correlation', 'Confidence min'],
-    compatibleInputs: ['Model 2'], compatibleOutputs: ['Model 3'],
+    compatibleInputs: [], compatibleOutputs: ['m2'],
     parameters: { use_external_feeds: 1, feed_confidence_multiplier: 1.1, confidence_minimum: 0.55 },
     execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
     outputConfig: { variables: 'n_detected_anomalies, intel_signal_score', visualization: 'Timeline, Heatmap' }
@@ -33,7 +34,7 @@ const availableModels = ref([
     id: 'm2', name: 'Threat Generation', desc: 'Produce candidate threat scenarios (attackers, TTPs).',
     inputs: ['Intel signal score'], outputs: ['Threat Likelihood vectors'],
     intermediate: ['Adversary profiles', 'Complexity factor'],
-    compatibleInputs: ['Model 1'], compatibleOutputs: ['Model 3'],
+    compatibleInputs: ['m1'], compatibleOutputs: ['m3', 'm8'],
     parameters: { max_attack_steps: 5, complexity_factor: 4 },
     execution: { mode: 'Monte Carlo', duration: 1, intervention: 'Full Human Supervision' },
     outputConfig: { variables: 'threat_vector_score, scenario_probability_pct', visualization: 'Heatmap, Timeline, Graph' }
@@ -42,7 +43,7 @@ const availableModels = ref([
     id: 'm3', name: 'Risk Assessment', desc: 'Compute probability, impact, MoS decrement per mission objective.',
     inputs: ['Threat Likelihood vectors'], outputs: ['Risk score'],
     intermediate: ['CIA weights', 'CVSS means'],
-    compatibleInputs: ['Model 1', 'Model 2', 'Model 3', 'Model 4'], compatibleOutputs: ['Model 5', 'Model 6'],
+    compatibleInputs: ['m2', 'm11'], compatibleOutputs: ['m4'],
     jsonFormat: '{\n  "threat_id": "T001",\n  "threat_name": "Phishing Attack",\n  "threat_category": "Social Engineering"\n}',
     parameters: { Confidentiality: 0.1, Integrity: 0.1, Availability: 0.1, Priority: 0.1, Status: 0.1 },
     execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
@@ -52,16 +53,122 @@ const availableModels = ref([
     id: 'm4', name: 'Exposure/Propagation Simulation', desc: 'Simulate lateral movement and mission propagation, compute cumulative mission impact (ΔMoS) per objective.',
     inputs: ['Risk score'], outputs: ['Exposure score'],
     intermediate: ['Propagation depth', 'Uncertainty analysis'],
-    compatibleInputs: ['Model 3'], compatibleOutputs: ['Model 7', 'Model 8'],
+    compatibleInputs: ['m3'], compatibleOutputs: ['m5', 'm7'],
     parameters: { max_propagation_depth: 6, result_aggregation_mode: 1 },
     execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Semi Automated' },
     outputConfig: { variables: 'mission_degradation_pct, exposure_score', visualization: 'Heatmap, Timeline' }
   },
-  { id: 'm5', name: 'Countermeasure Planner (Proactive)', desc: 'Evaluate mitigation alternatives, cost/effectiveness.', inputs: ['Exposure score'], outputs: ['Mitigation Score'], parameters: { Effectiveness: 0.8 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Mitigation Score', visualization: 'Graph' } },
-  { id: 'm6', name: 'Countermeasure Executor (Reactive)', desc: 'Generate recommended reactive actions (isolation, blacklists).', inputs: ['Mitigation Score'], outputs: ['Actions Applied'], parameters: { Isolation_Level: 0.9 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Actions Applied', visualization: 'Timeline' } },
-  { id: 'm7', name: 'Trade-off Optimizer', desc: 'Select countermeasure subset to maximize MoS subject to constraints (time, resources).', parameters: { Cost_Weight: 0.5, Time_Weight: 0.5 }, execution: { mode: 'Monte Carlo', duration: 3, intervention: 'Fully Automated' }, outputConfig: { variables: 'Optimization Metric', visualization: 'Heatmap' } },
-  { id: 'm8', name: 'Visualization/ATT&CK Mapper', desc: 'Map detected TTPs to MITRE and produce heatmaps.', parameters: { Map_Depth: 1.0 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'TTP Coverage', visualization: 'Heatmap' } },
-  { id: 'm9', name: 'Metrics Aggregator & Scorecard', desc: 'Compile objective scores and mission success probability.', parameters: { Aggregation_Weight: 1.0 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Overall Score', visualization: 'Graph' } }
+  { id: 'm5', name: 'Countermeasure Planner (Proactive)', desc: 'Evaluate mitigation alternatives, cost/effectiveness.', inputs: ['Exposure score'], outputs: ['Mitigation Score'], intermediate: [], compatibleInputs: ['m4'], compatibleOutputs: ['m6'], parameters: { Effectiveness: 0.8 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Mitigation Score', visualization: 'Graph' } },
+  { id: 'm6', name: 'Countermeasure Executor (Reactive)', desc: 'Generate recommended reactive actions (isolation, blacklists).', inputs: ['Mitigation Score'], outputs: ['Actions Applied'], intermediate: [], compatibleInputs: ['m5'], compatibleOutputs: ['m9'], parameters: { Isolation_Level: 0.9 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Actions Applied', visualization: 'Timeline' } },
+  { id: 'm7', name: 'Trade-off Optimizer', desc: 'Select countermeasure subset to maximize MoS subject to constraints (time, resources).', inputs: ['Exposure score'], outputs: ['Optimization Metric'], intermediate: [], compatibleInputs: ['m4'], compatibleOutputs: ['m9'], parameters: { Cost_Weight: 0.5, Time_Weight: 0.5 }, execution: { mode: 'Monte Carlo', duration: 3, intervention: 'Fully Automated' }, outputConfig: { variables: 'Optimization Metric', visualization: 'Heatmap' } },
+  { id: 'm8', name: 'Visualization/ATT&CK Mapper', desc: 'Map detected TTPs to MITRE and produce heatmaps.', inputs: ['Threat Likelihood vectors'], outputs: ['TTP Coverage'], intermediate: [], compatibleInputs: ['m2'], compatibleOutputs: ['m9'], parameters: { Map_Depth: 1.0 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'TTP Coverage', visualization: 'Heatmap' } },
+  { id: 'm9', name: 'Metrics Aggregator & Scorecard', desc: 'Compile objective scores and mission success probability.', inputs: ['Actions Applied', 'Optimization Metric', 'TTP Coverage'], outputs: ['Overall Score'], intermediate: [], compatibleInputs: ['m6', 'm7', 'm8'], compatibleOutputs: [], parameters: { Aggregation_Weight: 1.0 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Overall Score', visualization: 'Graph' } },
+
+  // --- NUEVOS MODELOS INTEGADOS ---
+  { 
+    id: 'm10', name: 'Potential Risk Calculation', desc: 'Analítico predictivo. Calcula riesgo hipotético basado en un CKT alternativo y parámetros what-if.',
+    inputs: ['CKT Alternative', 'What-if parameters'], outputs: ['Hypothetical Risk', 'Risk Trends'],
+    intermediate: ['Trend variance'], compatibleInputs: ['m14', 'm15'], compatibleOutputs: ['m18'],
+    parameters: { projection_days: 30, confidence_interval: 0.95 },
+    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Semi Automated' },
+    outputConfig: { variables: 'hypothetical_risk_score, trend_slope', visualization: 'Graph, Timeline' }
+  },
+  { 
+    id: 'm11', name: 'CKT Determination', desc: 'Priorización de activos y servicios críticos basándose en el CKT base y contexto misional.',
+    inputs: ['CKT Baseline', 'Mission Context'], outputs: ['Prioritized Assets'],
+    intermediate: ['Centrality score'], compatibleInputs: ['m13'], compatibleOutputs: ['m3', 'm2'],
+    parameters: { criticality_threshold: 0.8 },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'asset_rank, criticality_index', visualization: 'Graph, Table' }
+  },
+  { 
+    id: 'm12', name: 'Pipeline Execution Control', desc: 'Orquestación maestra. Controla la ejecución de DAGs sobre diferentes CKTs.',
+    inputs: ['Pipeline DAG', 'CKTs'], outputs: ['Execution Traces'],
+    intermediate: ['State locks'], compatibleInputs: ['m16'], compatibleOutputs: ['m17'],
+    parameters: { max_concurrent_nodes: 5 },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'execution_status, node_latency', visualization: 'Timeline' }
+  },
+  { 
+    id: 'm13', name: 'CKT Characterisation - Baseline', desc: 'Genera el modelo estructural base versionado a partir de la arquitectura y activos.',
+    inputs: ['Architecture specs', 'Asset list'], outputs: ['CKT Baseline'],
+    intermediate: ['Topology graph'], compatibleInputs: [], compatibleOutputs: ['m11', 'm14'],
+    parameters: { version_tag: '1.0' },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Semi Automated' },
+    outputConfig: { variables: 'node_count, edge_count', visualization: 'Graph' }
+  },
+  { 
+    id: 'm14', name: 'CKT Characterisation - Alternative', desc: 'Construye un CKT alternativo aplicando modificaciones al Baseline.',
+    inputs: ['CKT Baseline', 'Modifications'], outputs: ['CKT Alternative'],
+    intermediate: ['Delta diffs'], compatibleInputs: ['m13'], compatibleOutputs: ['m10', 'm18'],
+    parameters: { apply_strict_validation: true },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'modified_nodes_count', visualization: 'Graph' }
+  },
+  { 
+    id: 'm15', name: 'CKT Characterisation - Excursions', desc: 'Exploración What-if: Inyecta cambios hipotéticos en masa a la arquitectura.',
+    inputs: ['CKT Alternative', 'Hypothesis rules'], outputs: ['CKT Excursion'],
+    intermediate: ['Rule validations'], compatibleInputs: ['m14'], compatibleOutputs: ['m10', 'm18'],
+    parameters: { excursion_depth: 3 },
+    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Semi Automated' },
+    outputConfig: { variables: 'excursion_variance', visualization: 'Heatmap' }
+  },
+  { 
+    id: 'm16', name: 'Analytical Pipeline (DAG) Builder', desc: 'Modelo estructural de ejecución. Transforma dependencias de modelos en un Pipeline DAG ejecutable.',
+    inputs: ['Models list', 'Dependencies'], outputs: ['Pipeline DAG'],
+    intermediate: ['Topological sort'], compatibleInputs: [], compatibleOutputs: ['m12'],
+    parameters: { allow_cycles: false },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'dag_depth, validation_status', visualization: 'Graph' }
+  },
+  { 
+    id: 'm17', name: 'Pipeline Execution State', desc: 'Monitoriza eventos de ejecución y gestiona estados (CREATED, RUNNING, etc).',
+    inputs: ['Execution Traces'], outputs: ['Current State'],
+    intermediate: ['Event queue'], compatibleInputs: ['m12'], compatibleOutputs: ['m22'],
+    parameters: { poll_interval_ms: 1000 },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'status_label, progress_pct', visualization: 'Timeline' }
+  },
+  { 
+    id: 'm18', name: 'Scenario Comparison', desc: 'Compara múltiples CKTs y resultados de escenarios generando heatmaps de diferencias.',
+    inputs: ['Hypothetical Risk', 'CKT Excursion'], outputs: ['Scenario Comparatives'],
+    intermediate: ['Distance matrix'], compatibleInputs: ['m10', 'm15'], compatibleOutputs: ['m22'],
+    parameters: { comparison_metric: 'risk_delta' },
+    execution: { mode: 'Single Run', duration: 2, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'max_divergence, mean_delta', visualization: 'Heatmap' }
+  },
+  { 
+    id: 'm19', name: 'Reporting', desc: 'Consolida metadatos y resultados analíticos en informes estructurados finales.',
+    inputs: ['Overall Score', 'Scenario Comparatives'], outputs: ['Structured Report'],
+    intermediate: ['Report templates'], compatibleInputs: ['m9', 'm18'], compatibleOutputs: [],
+    parameters: { format: 'PDF', include_raw_data: false },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'report_url, generation_time', visualization: 'Table' }
+  },
+  { 
+    id: 'm20', name: 'Opportunity Discovery', desc: 'Descubre Cyber Opportunities evaluando CKT, vectores e hipótesis.',
+    inputs: ['CKT Alternative', 'Threat Likelihood vectors'], outputs: ['Cyber Opportunities'],
+    intermediate: ['Vulnerability clusters'], compatibleInputs: ['m14', 'm2'], compatibleOutputs: ['m21'],
+    parameters: { discovery_heuristic: 'aggressive' },
+    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'opportunities_found_count', visualization: 'Graph' }
+  },
+  { 
+    id: 'm21', name: 'Opportunity Assessment', desc: 'Evalúa oportunidades según utilidad, coste, riesgo y viabilidad.',
+    inputs: ['Cyber Opportunities'], outputs: ['Opportunity Assessment Score'],
+    intermediate: ['Utility weights'], compatibleInputs: ['m20'], compatibleOutputs: ['m22'],
+    parameters: { utility_weight: 0.4, risk_tolerance: 0.5 },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Semi Automated' },
+    outputConfig: { variables: 'feasibility_index, net_utility', visualization: 'Heatmap' }
+  },
+  { 
+    id: 'm22', name: 'Opportunity Window Identification', desc: 'Identifica ventanas temporales óptimas para actuar según el assessment.',
+    inputs: ['Opportunity Assessment Score', 'Current State'], outputs: ['Optimal Time Windows'],
+    intermediate: ['Time series forecast'], compatibleInputs: ['m21', 'm17'], compatibleOutputs: [],
+    parameters: { min_window_duration_hrs: 2 },
+    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
+    outputConfig: { variables: 'window_start, window_end', visualization: 'Timeline' }
+  }
 ]);
 
 const canvasNodes = ref<any[]>([]);
