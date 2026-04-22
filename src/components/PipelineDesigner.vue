@@ -467,12 +467,12 @@ const savePipeline = (navigateBack = true) => {
 };
 
 // --- EJECUTAR PIPELINE Y CREAR SIMULACIÓN ---
-const runPipeline = () => {
+const runPipeline = async () => {
   // 1. Guardar estado del pipeline como tested
   pipelineStatus.value = 'tested';
   savePipeline(false); // Guardamos sin navegar
 
-  // 2. Lógica para generar las iniciales (Ej: "Mi Pipeline (1)" -> Base: "Mi Pipeline", Suffix: "(1)" -> Initials: "MP")
+  // 2. Lógica para generar las iniciales
   const match = pipelineId.value.match(/^(.*?)(?:\s*(\(\d+\)))?$/);
   const baseName = match ? match[1].trim() : pipelineId.value.trim();
   const suffix = match && match[2] ? match[2] : '';
@@ -504,7 +504,37 @@ const runPipeline = () => {
 
   const newSimId = `${simPrefix}${nextNum.toString().padStart(3, '0')}`;
 
-  // 4. Crear el objeto Simulación basado en tu esquema JSON
+  // ---------------------------------------------------------
+  // 4. NUEVO: LLAMADA A APACHE AIRFLOW (El Orquestador)
+  // ---------------------------------------------------------
+  // Usamos el puerto 18080 que es donde escucha Airflow
+  const airflowUrl = `http://138.4.21.13:18080/api/v1/dags/PIPE-SILENTNODE-001/dagRuns`;
+
+  try {
+    const response = await fetch(airflowUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Basic ' + btoa('airflow:airflow') 
+      },
+      body: JSON.stringify({
+        conf: { "ckt_baseline_id": "CKT-BASE-v1.0" }
+      })
+    });
+
+    if (!response.ok) {
+      console.error(`Airflow devolvió un error: ${response.status} ${response.statusText}`);
+      // Podrías mostrar el Toast de error aquí si quisieras
+    } else {
+      const data = await response.json();
+      console.log("¡Pipeline disparado en Airflow con éxito!", data);
+    }
+  } catch (error) {
+    console.error("Fallo de red al conectar con Airflow:", error);
+  }
+  // ---------------------------------------------------------
+
+  // 5. Crear el objeto Simulación basado en tu esquema JSON
   const newSimulation = {
     simulation_id: newSimId,
     pipeline_id: pipelineId.value,
@@ -518,7 +548,7 @@ const runPipeline = () => {
     }
   };
 
-  // 5. Guardar en LocalStorage y navegar al Executor
+  // 6. Guardar en LocalStorage y navegar al Executor
   simulations.push(newSimulation);
   localStorage.setItem('simulations_db', JSON.stringify(simulations));
 
