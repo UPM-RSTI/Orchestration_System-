@@ -18,7 +18,9 @@ const showToast = ref(false);
 const toastPipelineId = ref('');
 const toastAction = ref('');
 
+
 // --- CONSTANTE DE MODELOS RESTAURADA CON TODOS TUS DETALLES ---
+/*
 const availableModels = ref([
   // --- MODELOS ORIGINALES (Mantenidos) ---
   { 
@@ -170,6 +172,28 @@ const availableModels = ref([
     outputConfig: { variables: 'window_start, window_end', visualization: 'Timeline' }
   }
 ]);
+*/
+
+//NUEVO Mario 22/04
+///////////
+const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
+const availableModels = ref<any[]>([]);
+  const loadModels = async () => {
+  try {
+    const response = await fetch(`${BACKEND_URL}/models`);
+
+    if (!response.ok) {
+      throw new Error(`Error loading models: ${response.status}`);
+    }
+
+    const data = await response.json();
+    availableModels.value = data;
+  } catch (error) {
+    console.error('Error loading models from backend:', error);
+  }
+};
+
+//////
 
 const canvasNodes = ref<any[]>([]);
 const connections = ref<{ id: string, source: number, target: number }[]>([]);
@@ -373,6 +397,11 @@ const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Delete' || 
 
 // --- INICIALIZACIÓN ---
 onMounted(() => { 
+
+// NUEVO Mario
+  loadModels();
+//
+
   window.addEventListener('keydown', handleKeyDown); 
 
   const routeId = route.params.id as string;
@@ -397,8 +426,99 @@ onMounted(() => {
 onUnmounted(() => { window.removeEventListener('keydown', handleKeyDown); });
 const handleHelpAlert = () => { window.alert('Preguntar para qué sirvo :)'); };
 
-// --- GUARDAR PIPELINE (Con validación de duplicados y TOAST) ---
-const savePipeline = (navigateBack = true) => {
+
+
+// MARIO 22/04/2026
+//////////////////////////////////////////////////////////////////////////////////////////////
+
+const buildPipelinePayload = () => {
+  return {
+    name: pipelineId.value,
+    nodes: canvasNodes.value.map((node: any) => ({
+      id: String(node.instanceId),
+      modelId: node.id
+    })),
+    edges: connections.value.map((conn: any) => ({
+      source: String(conn.source),
+      target: String(conn.target)
+    }))
+  };
+};
+
+const validatePipelineWithBackend = async () => {
+  try {
+    const payload = buildPipelinePayload();
+
+    const response = await fetch(`${BACKEND_URL}/pipelines`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      throw new Error(`Pipeline validation failed: ${response.status}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error validating pipeline with backend:', error);
+    throw error;
+  }
+};
+
+
+
+const createExecutionInBackend = async () => {
+  try {
+    const payload = buildPipelinePayload();
+
+    const response = await fetch(`${BACKEND_URL}/executions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pipelineName: pipelineId.value,
+        nodes: payload.nodes,
+        edges: payload.edges
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Execution creation failed: ${response.status}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error creating execution in backend:', error);
+    throw error;
+  }
+};
+///////////////////////////////////////////////////////////////////////////////////////
+
+
+// VERSIÓN MARIO
+const savePipeline = async (navigateBack = true) => {
+  try {
+    const validationResult = await validatePipelineWithBackend();
+
+    if (!validationResult.valid) {
+      openModal({
+        title: 'Invalid pipeline',
+        message: validationResult.errors.join('<br><br>'),
+        buttonText: 'Continue',
+        action: closeModal
+      });
+      return;
+    }
+  } catch (error) {
+    openModal({
+      title: 'Backend error',
+      message: 'The pipeline could not be validated against the backend.',
+      buttonText: 'Continue',
+      action: closeModal
+    });
+    return;
+  }
+
   const savedData = localStorage.getItem('pipelines_db');
   let currentPipelines = savedData ? JSON.parse(savedData) : [];
 
@@ -418,6 +538,28 @@ const savePipeline = (navigateBack = true) => {
     return;
   }
 
+
+// --- GUARDAR PIPELINE (Con validación de duplicados y TOAST) ---
+/*const savePipeline = (navigateBack = true) => {
+  const savedData = localStorage.getItem('pipelines_db');
+  let currentPipelines = savedData ? JSON.parse(savedData) : [];
+
+  // 1. VALIDACIÓN DE NOMBRES DUPLICADOS
+  const isDuplicate = currentPipelines.some((p: any) => 
+    p.pipeline_id.toLowerCase() === pipelineId.value.toLowerCase() && 
+    p.pipeline_id !== route.params.id
+  );
+
+  if (isDuplicate) {
+    openModal({
+      title: 'Error',
+      message: `A pipeline with the name <b>${pipelineId.value}</b> already exists. Please choose a different name.`,
+      buttonText: 'Continue',
+      action: closeModal
+    });
+    return;
+  }
+*/
   // 2. CREACIÓN O ACTUALIZACIÓN
   const currentPipelineData = {
     pipeline_id: pipelineId.value,
@@ -466,6 +608,8 @@ const savePipeline = (navigateBack = true) => {
   }
 };
 
+
+/*
 // --- EJECUTAR PIPELINE Y CREAR SIMULACIÓN ---
 const runPipeline = async () => {
   // 1. Guardar estado del pipeline como tested
@@ -508,7 +652,7 @@ const runPipeline = async () => {
   // 4. NUEVO: LLAMADA A APACHE AIRFLOW (El Orquestador)
   // ---------------------------------------------------------
   // Usamos el puerto 18080 que es donde escucha Airflow
-  const airflowUrl = `http://138.4.21.13:18080/api/v1/dags/PIPE-SILENTNODE-001/dagRuns`;
+ const airflowUrl = `http://138.4.21.13:18080/api/v2/dags/PIPE-SILENTNODE-001/dagRuns`;
 
   try {
     const response = await fetch(airflowUrl, {
@@ -554,6 +698,78 @@ const runPipeline = async () => {
 
   router.push('/execution/simulations/' + newSimId);
 };
+
+*/
+
+///////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////
+const runPipeline = async () => {
+  pipelineStatus.value = 'tested';
+  await savePipeline(false);
+
+  const match = pipelineId.value.match(/^(.*?)(?:\s*(\(\d+\)))?$/);
+  const baseName = match ? match[1].trim() : pipelineId.value.trim();
+  const suffix = match && match[2] ? match[2] : '';
+
+  const initials = baseName
+    .split(/[\s_-]+/)
+    .map(word => word.charAt(0))
+    .filter(Boolean)
+    .join('')
+    .toUpperCase();
+
+  const simPrefix = `SIM-${initials}${suffix}-`;
+
+  const savedSims = localStorage.getItem('simulations_db');
+  let simulations = savedSims ? JSON.parse(savedSims) : [];
+
+  const relatedSims = simulations.filter((s: any) => s.simulation_id.startsWith(simPrefix));
+  let nextNum = 1;
+
+  if (relatedSims.length > 0) {
+    const nums = relatedSims.map((s: any) => {
+      const parts = s.simulation_id.split('-');
+      const lastPart = parts[parts.length - 1];
+      return parseInt(lastPart, 10) || 0;
+    });
+    nextNum = Math.max(...nums) + 1;
+  }
+
+  const newSimId = `${simPrefix}${nextNum.toString().padStart(3, '0')}`;
+
+  try {
+    const executionResult = await createExecutionInBackend();
+
+    const newSimulation = {
+      simulation_id: newSimId,
+      execution_id: executionResult.execution_id,
+      pipeline_id: pipelineId.value,
+      pipeline_name: pipelineId.value,
+      status: executionResult.status,
+      mission_characterization_id: "MC-SILENTNODE-2025-01",
+      metadata: {
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        created_by: "current-user"
+      }
+    };
+
+    simulations.push(newSimulation);
+    localStorage.setItem('simulations_db', JSON.stringify(simulations));
+
+    router.push('/execution/simulations/' + newSimId);
+  } catch (error) {
+    openModal({
+      title: 'Backend error',
+      message: 'The execution could not be created in the backend.',
+      buttonText: 'Continue',
+      action: closeModal
+    });
+  }
+};
+///////////////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////
+
 
 const handleOverview = () => {
   router.push('/execution/simulations');

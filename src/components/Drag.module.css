@@ -196,3 +196,33 @@
     font-size: 13px;
     margin-top: 8px;
 }
+
+
+/* NUEVOS DE MARIO */
+.node-box.queued,
+.step-badge.queued {
+  background: #E2E8F0;
+  color: #334155;
+  border-color: #CBD5E1;
+}
+
+.node-box.running,
+.step-badge.running {
+  background: #DBEAFE;
+  color: #1D4ED8;
+  border-color: #93C5FD;
+}
+
+.node-box.success,
+.step-badge.success {
+  background: #DCFCE7;
+  color: #166534;
+  border-color: #86EFAC;
+}
+
+.node-box.failed,
+.step-badge.failed {
+  background: #FEE2E2;
+  color: #B91C1C;
+  border-color: #FCA5A5;
+}

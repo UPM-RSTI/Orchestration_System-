@@ -9,9 +9,30 @@ const simulationId = route.params.id as string;
 const simulation = ref<any>(null);
 const pipeline = ref<any>(null);
 
+////////////////////////////////////////////////////////////////////////////////
+const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
+const executionData = ref<any>(null);
+////////////////////////////////////////////////////////////////////////////////
+
 // Reloj interno para animar el progreso
 const currentTime = ref(Date.now());
 let timer: any = null;
+
+////////////////////////////////////////////////////////////////////////////////
+const loadExecutionData = async (executionId: string) => {
+  try {
+    const response = await fetch(`${BACKEND_URL}/executions/${executionId}`);
+
+    if (!response.ok) {
+      throw new Error(`Error loading execution: ${response.status}`);
+    }
+
+    executionData.value = await response.json();
+  } catch (error) {
+    console.error('Error loading execution data from backend:', error);
+  }
+};
+////////////////////////////////////////////////////////////////////////////////
 
 onMounted(() => {
   // 1. Cargar la simulación actual
@@ -20,6 +41,12 @@ onMounted(() => {
     const sims = JSON.parse(savedSims);
     simulation.value = sims.find((s: any) => s.simulation_id === simulationId) || null;
   }
+
+////////////////////////////////////////////////////////////////////////////////
+  if (simulation.value?.execution_id) {
+    loadExecutionData(simulation.value.execution_id);
+  }
+///////////////////////////////////////////////////////////////////////////////
 
   // 2. Cargar el pipeline asociado
   if (simulation.value && simulation.value.pipeline_id) {
@@ -116,6 +143,32 @@ const activeSteps = computed(() => {
   // Devolvemos cuántos nodos deberían estar activos (al menos 1)
   return Math.min(total, Math.floor(progress * total) + 1);
 });
+
+////////////////////////////////////////////////////////////////////////////////
+const executionStepStatusMap = computed(() => {
+  const statusMap: Record<string, string> = {};
+
+  if (!executionData.value?.steps) return statusMap;
+
+  executionData.value.steps.forEach((step: any) => {
+    statusMap[step.modelId] = step.status;
+  });
+
+  return statusMap;
+});
+
+const getNodeStatusClass = (modelId: string) => {
+  const status = executionStepStatusMap.value[modelId];
+
+  if (status === 'success') return 'success';
+  if (status === 'running') return 'running';
+  if (status === 'failed') return 'failed';
+  if (status === 'queued') return 'queued';
+
+  return '';
+};
+////////////////////////////////////////////////////////////////////////////////
+
 
 // --- CONTROLES DEL CANVAS ---
 const showSearch = ref(false);
@@ -221,9 +274,15 @@ const aggregatedData = computed(() => {
             
             <template v-for="(node, index) in pipeline.pipeline_nodes" :key="node.instanceId || index">
               <div class="line"></div>
+              <!-- 
               <div class="node-box" :class="{ active: index < activeSteps }">
                 {{ node.name || node.node_name }}
               </div>
+            -->
+            <div class="node-box" :class="getNodeStatusClass(node.id)">
+              {{ node.name || node.node_name }}
+              </div>
+
             </template>
           </div>
           
@@ -236,6 +295,7 @@ const aggregatedData = computed(() => {
           <div class="panel steps-panel">
             <h3>Simulation Steps</h3>
             <div class="steps-list" v-if="pipeline && pipeline.pipeline_nodes">
+              <!-- 
               <span 
                 v-for="(node, index) in pipeline.pipeline_nodes" 
                 :key="'step-' + (node.instanceId || index)" 
@@ -244,6 +304,16 @@ const aggregatedData = computed(() => {
               >
                 {{ node.name || node.node_name }}
               </span>
+            -->
+              <span 
+                v-for="(node, index) in pipeline.pipeline_nodes" 
+                :key="'step-' + (node.instanceId || index)" 
+                class="step-badge"
+                :class="getNodeStatusClass(node.id)"
+              >
+                {{ node.name || node.node_name }}
+              </span> 
+              
             </div>
           </div>
 
@@ -277,8 +347,13 @@ const aggregatedData = computed(() => {
         <div class="data-group">
           <label>Execution Status</label>
           <div>
-            <span class="status-badge" :class="simulation?.status?.toLowerCase() || 'paused'">
+            <!-- <span class="status-badge" :class="simulation?.status?.toLowerCase() || 'paused'">
               {{ simulation?.status || 'Paused' }}
+               -->
+
+            <span class="status-badge" :class="executionData?.status?.toLowerCase() || simulation?.status?.toLowerCase() || 'paused'">
+                 {{ executionData?.status || simulation?.status || 'Paused' }}
+
             </span>
           </div>
         </div>
