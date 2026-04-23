@@ -22,6 +22,7 @@ app.add_middleware(
 
 MODELS_PATH = Path("/home/labadmin/ECYSAP-EYE/src/assets/models.json")
 EXECUTIONS_DB = {}
+PIPELINES_DB = {}
 
 
 def load_models():
@@ -77,19 +78,78 @@ def get_model(model_id: str):
     raise HTTPException(status_code=404, detail=f"Model '{model_id}' not found")
 
 
+# @app.post("/pipelines")
+# def create_pipeline(payload: PipelineCreateRequest):
+#     models_index = get_models_index()
+#     node_index = {node.id: node for node in payload.nodes}
+
+#     errors = []
+
+#     for node in payload.nodes:
+#         if node.modelId not in models_index:
+#             errors.append(
+#                 f"Node '{node.id}' references unknown model '{node.modelId}'"
+#             )
+
+#     for edge in payload.edges:
+#         if edge.source not in node_index:
+#             errors.append(f"Edge source node '{edge.source}' does not exist")
+#             continue
+
+#         if edge.target not in node_index:
+#             errors.append(f"Edge target node '{edge.target}' does not exist")
+#             continue
+
+#         source_node = node_index[edge.source]
+#         target_node = node_index[edge.target]
+
+#         if source_node.modelId not in models_index or target_node.modelId not in models_index:
+#             continue
+
+#         source_model = models_index[source_node.modelId]
+#         target_model = models_index[target_node.modelId]
+
+#         source_compatible_outputs = source_model.get("compatibleOutputs", [])
+#         target_compatible_inputs = target_model.get("compatibleInputs", [])
+
+#         if target_node.modelId not in source_compatible_outputs:
+#             errors.append(
+#                 f"Invalid connection: model '{source_node.modelId}' cannot connect to '{target_node.modelId}' "
+#                 f"(not present in compatibleOutputs)"
+#             )
+
+#         if source_node.modelId not in target_compatible_inputs:
+#             errors.append(
+#                 f"Invalid connection: model '{target_node.modelId}' does not accept input from '{source_node.modelId}' "
+#                 f"(not present in compatibleInputs)"
+#             )
+
+#     is_valid = len(errors) == 0
+
+#     return {
+#         "message": "Pipeline validado",
+#         "valid": is_valid,
+#         "pipeline": payload.model_dump(),
+#         "n_nodes": len(payload.nodes),
+#         "n_edges": len(payload.edges),
+#         "errors": errors,
+#     }
+
+# ---------------------------------------------------------
+# ENDPOINT PARA GUARDAR EL PIPELINE DESDE VUE
+# ---------------------------------------------------------
 @app.post("/pipelines")
 def create_pipeline(payload: PipelineCreateRequest):
     models_index = get_models_index()
     node_index = {node.id: node for node in payload.nodes}
-
     errors = []
 
+    # Validamos nodos
     for node in payload.nodes:
         if node.modelId not in models_index:
-            errors.append(
-                f"Node '{node.id}' references unknown model '{node.modelId}'"
-            )
+            errors.append(f"Node '{node.id}' references unknown model '{node.modelId}'")
 
+    # Validamos conexiones (edges)
     for edge in payload.edges:
         if edge.source not in node_index:
             errors.append(f"Edge source node '{edge.source}' does not exist")
@@ -125,8 +185,16 @@ def create_pipeline(payload: PipelineCreateRequest):
 
     is_valid = len(errors) == 0
 
+    # SI ES VÁLIDO, LO GUARDAMOS EN LA MEMORIA DE FASTAPI
+    if is_valid:
+        PIPELINES_DB[payload.name] = {
+            "nodes": [node.model_dump() for node in payload.nodes],
+            "edges": [edge.model_dump() for edge in payload.edges]
+        }
+        print(f"✅ Pipeline '{payload.name}' guardado en la memoria de FastAPI.")
+
     return {
-        "message": "Pipeline validado",
+        "message": "Pipeline validado y guardado",
         "valid": is_valid,
         "pipeline": payload.model_dump(),
         "n_nodes": len(payload.nodes),
@@ -134,6 +202,16 @@ def create_pipeline(payload: PipelineCreateRequest):
         "errors": errors,
     }
 
+# ---------------------------------------------------------
+# ENDPOINT QUE USARÁ AIRFLOW PARA LEER LOS PLANOS
+# ---------------------------------------------------------
+@app.get("/pipelines/all")
+def get_all_pipelines():
+    return PIPELINES_DB
+
+@app.get("/pipelines/all")
+def get_all_pipelines():
+    return PIPELINES_DB
 
 # @app.post("/executions")
 # def create_execution(payload: ExecutionCreateRequest):
@@ -167,56 +245,37 @@ def create_pipeline(payload: PipelineCreateRequest):
 def create_execution(payload: ExecutionCreateRequest):
     execution_id = str(uuid4())
     
-    # 1. ¡CAMBIO CLAVE AQUÍ! Apuntamos SIEMPRE al DAG maestro dinámico
-    dag_id = "dynamic_pipeline_executor" 
+    # ¡CLAVE! El DAG que buscamos se llama exactamente como tu pipeline (Ej: PIPE-NEW-001)
+    dag_id = payload.pipelineName 
     
-    # --- NUEVA LÓGICA AIRFLOW 3 (Tokens JWT) ---
     base_url = "http://138.4.21.13:18080"
     
     try:
-        # Paso 1: Pedir permiso al portero (Obtener JWT Token)
-        token_res = requests.post(
-            f"{base_url}/auth/token", 
-            json={"username": "airflow", "password": "airflow"}
-        )
-        token_res.raise_for_status() # Si falla el login, saltará al except
+        # 1. Pedir permiso a Airflow (Obtener JWT Token)
+        token_res = requests.post(f"{base_url}/auth/token", json={"username": "airflow", "password": "airflow"})
+        token_res.raise_for_status()
+        jwt_token = token_res.json().get("token") or token_res.json().get("access_token")
         
-        token_data = token_res.json()
-        jwt_token = token_data.get("token") or token_data.get("access_token")
+        # 2. Disparar el DAG visual
         now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-        # Paso 2: Entrar con la pulsera VIP (Disparar el DAG)
-        headers = {
-            "Authorization": f"Bearer {jwt_token}",
-            "Content-Type": "application/json"
-        }
+        headers = {"Authorization": f"Bearer {jwt_token}", "Content-Type": "application/json"}
         
-        # 2. ¡CAMBIO CLAVE AQUÍ! Enviamos toda la estructura (nodes y edges) en el conf
+        # Ya no mandamos los nodos aquí, porque Airflow ya los ha dibujado antes
         airflow_data = {
             "logical_date": now_iso,
-            "conf": {
-                "execution_id": execution_id,
-                "pipeline_name": payload.pipelineName,
-                "nodes": [node.model_dump() for node in payload.nodes],
-                "edges": [edge.model_dump() for edge in payload.edges]
-            }
+            "conf": {"execution_id": execution_id}
         }
         
-        response = requests.post(
-            f"{base_url}/api/v2/dags/{dag_id}/dagRuns", 
-            json=airflow_data, 
-            headers=headers
-        )
+        response = requests.post(f"{base_url}/api/v2/dags/{dag_id}/dagRuns", json=airflow_data, headers=headers)
         response.raise_for_status() 
-        print(f"¡DAG Maestro disparado con éxito para la ejecución {execution_id}!")
+        print(f"✅ ¡Ejecución '{execution_id}' lanzada con éxito en el DAG {dag_id}!")
         
     except requests.exceptions.RequestException as e:
-        print(f"⚠️ Aviso: Fallo de conexión con Airflow: {e}")
+        print(f"⚠️ Aviso: Fallo de conexión con Airflow al disparar: {e}")
         if hasattr(e, 'response') and e.response is not None:
-            print("Detalle del error devuelto por Airflow:", e.response.text)
-    # -------------------------------------------
+            print("Detalle del error:", e.response.text)
 
-    # 3. Guardar el estado en la BD en memoria
+    # 3. Guardar el estado en tu base de datos en memoria (para el Front)
     execution = {
         "execution_id": execution_id,
         "pipeline_name": payload.pipelineName,
