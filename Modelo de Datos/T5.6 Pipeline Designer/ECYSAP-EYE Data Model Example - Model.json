@@ -1,38 +1,68 @@
 {
   "id": "m3",
   "name": "Risk Assessment",
-  "desc": "Compute probability, impact, MoS decrement per mission objective.",
+  "desc": "Compute probability, impact, and mission degradation per mission objective.",
+  "version": "1.0.0",
+  "compatible_input_models": [
+    "threat_gen_id",
+    "cyber_isr_id"
+  ],
+  "compatible_output_models": [
+    "risk_mitigation_id",
+    "mission_planning_id"
+  ],
+  "accepted_input_data_types": [
+    "object",
+    "number"
+  ],
+  "accepted_output_data_types": [
+    "object",
+    "string"
+  ],
   "inputs": [
-    "Threat Likelihood vectors"
+    {
+      "id": "threat_likelihood_vectors",
+      "data_type": "object",
+      "data": {
+        "threat_id": "T001",
+        "likelihood": 0.72
+      }
+    }
   ],
   "outputs": [
-    "Risk score"
+    {
+      "id": "risk_score",
+      "data_type": "number",
+      "data": 0.81
+    },
+    {
+      "id": "mission_degradation_pct",
+      "data_type": "number",
+      "data": 23.5
+    }
+  ],
+  "parameters": [
+    {
+      "name": "confidentiality",
+      "value": 0.1
+    },
+    {
+      "name": "integrity",
+      "value": 0.1
+    },
+    {
+      "name": "availability",
+      "value": 0.1
+    }
   ],
   "intermediate": [
-    "CIA weights",
-    "CVSS means"
-  ],
-  "compatibleInputs": [
-    "m2"
-  ],
-  "compatibleOutputs": [
-    "m4"
-  ],
-  "jsonFormat": "{\n  \"threat_id\": \"T001\",\n  \"threat_name\": \"Phishing Attack\"\n}",
-  "parameters": {
-    "Confidentiality": 0.1,
-    "Integrity": 0.1,
-    "Availability": 0.1,
-    "Priority": 0.1,
-    "Status": 0.1
-  },
-  "execution": {
-    "mode": "Single Run",
-    "duration": 1,
-    "intervention": "Fully Automated"
-  },
-  "outputConfig": {
-    "variables": "Risk Score, Mission degradation%",
-    "visualization": "Heatmap, Timeline, Graph"
-  }
+    {
+      "name": "vulnerability_score",
+      "value": 0.65
+    },
+    {
+      "name": "impact_score",
+      "value": 0.75
+    }
+  ]
 }

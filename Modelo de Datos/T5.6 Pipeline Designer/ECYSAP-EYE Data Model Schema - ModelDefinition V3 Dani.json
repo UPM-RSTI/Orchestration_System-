@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ModelDefinition",
+  "description": "Simplified schema for a reusable analysis model in the ECYSAP-EYE simulation environment.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "desc": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "compatible_input_models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "compatible_output_models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "accepted_input_data_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "accepted_output_data_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "description": "List of parameters used by the model, with their values ## TO BE DEFINED",
+      "items": {
+        "type": "object"
+      }
+    },
+    "intermediate": {
+      "type": "array",
+      "description": "List of intermediate variables used by the model ## TO BE DEFINED",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}
