@@ -1,0 +1,6 @@
+Hay que meter los nuevos (abort y restart).
+Mirar si los que hay ahora pueden dar error/no ejecutarse si no esta en el estado necesario.
+
+¿Cómo integrar la máquina de estados en un YAML?
+
+Si puedo meter los JSONS en PruebaVue e ir haciendo cosas.

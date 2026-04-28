@@ -1,0 +1,288 @@
+openapi: 3.1.0
+info:
+  title: Pipeline Execution Controller API
+  version: 1.0.0
+  description: API for the global execution control view. Used to monitor, pause, replay, restart, and delete simulations that were started from the pipeline designer.
+
+servers:
+  - url: https://api.example.com/v1
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: execution
+    description: Operations for monitoring and manipulating simulation executions
+
+paths:
+
+###############################
+# LIST ALL SIMULATIONS
+###############################
+/execution/simulations:
+  get:
+    tags: [execution]
+    summary: List all existing simulations
+    description: |
+      Returns all simulations with their status, metadata, pipeline reference and timestamps.
+      Supports extensive filtering from the global execution overview UI.
+    parameters:
+
+      # IDENTIFIERS
+      - in: query
+        name: simulation_id
+        description: Filter by exact simulation ID
+        schema:
+          type: string
+
+      - in: query
+        name: problem_id
+        description: Filter by associated problem ID
+        schema:
+          type: string
+
+      - in: query
+        name: mission_characterization_id
+        description: Filter by mission characterization identifier
+        schema:
+          type: string
+
+      # MISSION / CONFIGURATION FILTERS
+      - in: query
+        name: baseline_mission
+        description: Filter by baseline mission identifier
+        schema:
+          type: string
+
+      - in: query
+        name: operation_level
+        description: Filter by operation level (e.g., L1/L2/L3 or system-specific levels)
+        schema:
+          type: string
+
+      - in: query
+        name: alternatives
+        description: Filter simulations that belong to specific alternatives
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+
+      - in: query
+        name: excursions
+        description: Filter simulations that belong to specific excursions
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+
+      # PIPELINE FILTERS
+      - in: query
+        name: pipeline_id
+        description: Filter by pipeline identifier
+        schema:
+          type: string
+
+      - in: query
+        name: pipeline_name
+        description: Filter by pipeline name or purpose
+        schema:
+          type: string
+
+      # STATUS FILTER
+      - in: query
+        name: status
+        description: Filter by simulation status
+        schema:
+          type: string
+          enum: [running, paused, ended, terminated, failed, pending]
+
+      # TIME RANGE FILTERS
+      - in: query
+        name: created_before
+        description: Return simulations created before this timestamp
+        schema:
+          type: string
+          format: date-time
+
+      - in: query
+        name: created_after
+        description: Return simulations created after this timestamp
+        schema:
+          type: string
+          format: date-time
+
+    responses:
+      200:
+        description: List of simulations
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: 'file://schemas/SimulationSummary.json'
+      403:
+        description: User does not have access to list these simulations
+      500:
+        description: Server error while retrieving the simulation list
+
+  ###############################
+  # GET A SPECIFIC SIMULATION
+  ###############################
+  /execution/simulations/{simulation_id}:
+    get:
+      tags: [execution]
+      summary: Get full details of a simulation
+      description: |
+        Provides full simulation state and metadata used in the execution control view.
+        Includes state, timestamps, metrics, logs, runtime stats, pipeline reference, and node-level progress.
+        The UI calls this endpoint when a user selects a simulation from the global list.
+      parameters:
+        - name: simulation_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Full simulation details
+          content:
+            application/json:
+              schema:
+                $ref: 'file://schemas/SimulationInstance.json'
+        403:
+          description: User does not have access to this simulation
+        404:
+          description: Simulation not found
+        500:
+          description: Error retrieving simulation details
+
+  ###############################
+  # PAUSE SIMULATION
+  ###############################
+  /execution/simulations/{simulation_id}/pause:
+    post:
+      tags: [execution]
+      summary: Pause a running simulation
+      description: |
+        Pauses execution if the simulation is in the 'running' state.
+        Progress and internal state are preserved.
+      parameters:
+        - name: simulation_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Simulation paused
+          content:
+            application/json:
+              schema:
+                $ref: 'file://schemas/SimulationStateChangeResponse.json'
+        400:
+          description: Simulation is not in a state that allows pausing
+        403:
+          description: User does not have access to pause this simulation
+        404:
+          description: Simulation not found
+        500:
+          description: Failed to pause simulation
+
+  ###############################
+  # RESUME SIMULATION
+  ###############################
+  /execution/simulations/{simulation_id}/resume:
+    post:
+      tags: [execution]
+      summary: Resume a paused simulation
+      description: |
+        Resumes execution from the point where the simulation was paused.
+      parameters:
+        - name: simulation_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Simulation resumed
+          content:
+            application/json:
+              schema:
+                $ref: 'file://schemas/SimulationStateChangeResponse.json'
+        400:
+          description: Simulation not paused or resume not possible
+        403:
+          description: User does not have access to resume this simulation
+        404:
+          description: Simulation not found
+        500:
+          description: Error resuming simulation
+
+  ###############################
+  # RESTART SIMULATION
+  ###############################
+  /execution/simulations/{simulation_id}/restart:
+    post:
+      tags: [execution]
+      summary: Restart a simulation from the beginning
+      description: |
+        Creates a new simulation using the same pipeline and configuration.
+        The original simulation remains unchanged.
+      parameters:
+        - name: simulation_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Simulation restarted
+          content:
+            application/json:
+              schema:
+                $ref: 'file://schemas/SimulationRestartResponse.json'
+        400:
+          description: Simulation cannot be restarted in the current state
+        403:
+          description: User does not have access to restart this simulation
+        404:
+          description: Simulation not found
+        500:
+          description: Error restarting simulation
+
+  ###############################
+  # DELETE SIMULATION
+  ###############################
+  /execution/simulations/{simulation_id}:
+    delete:
+      tags: [execution]
+      summary: Delete a simulation
+      description: |
+        Deletes simulation metadata, logs, and stored outputs.
+        Can be called in any final state (failed, completed, paused).
+      parameters:
+        - name: simulation_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Simulation deleted successfully
+        403:
+          description: User does not have access to delete this simulation
+        404:
+          description: Simulation not found
+        500:
+          description: Error while deleting simulation
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SimulationSummary",
+  "description": "Summary schema for the simulation table view shown in the Figma design.",
+  "type": "object",
+  "required": [
+    "simulation_id",
+    "status",
+    "pipeline_id"
+  ],
+  "properties": {
+    "simulation_id": {
+      "$ref": "SimulationInstance.json#/properties/simulation_id"
+    },
+    "problem_id": {
+      "$ref": "SimulationInstance.json#/properties/problem_id"
+    },
+    "mission_characterization_id": {
+      "$ref": "SimulationInstance.json#/properties/mission_characterization_id"
+    },
+    "baseline_mission": {
+      "$ref": "SimulationInstance.json#/properties/baseline_mission"
+    },
+    "operation_level": {
+      "$ref": "SimulationInstance.json#/properties/operation_level"
+    },
+    "alternatives": {
+      "$ref": "SimulationInstance.json#/properties/alternatives"
+    },
+    "excursions": {
+      "$ref": "SimulationInstance.json#/properties/excursions"
+    },
+    "pipeline_id": {
+      "$ref": "SimulationInstance.json#/properties/pipeline_id"
+    },
+    "pipeline_name": {
+      "$ref": "SimulationInstance.json#/properties/pipeline_name"
+    },
+    "status": {
+      "description": "Current state (Running, Finished, Paused, Error, Aborted)",
+      "$ref": "SimulationInstance.json#/properties/status"
+    },
+    "metadata": {
+      "description": "Audit fields not shown in columns but required for sorting/details.",
+      "type": "object",
+      "properties": {
+        "created_at": {
+          "$ref": "SimulationInstance.json#/properties/metadata/properties/created_at"
+        },
+        "updated_at": {
+          "$ref": "SimulationInstance.json#/properties/metadata/properties/updated_at"
+        },
+        "created_by": {
+          "$ref": "SimulationInstance.json#/properties/metadata/properties/created_by"
+        }
+      }
+    }
+  }
+}

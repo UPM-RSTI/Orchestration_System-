@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SimulationStateChangeResponse",
+  "type": "object",
+  "required": [
+    "simulation_id",
+    "current_status",
+    "timestamp"
+  ],
+  "properties": {
+    "simulation_id": {
+      "$ref": "SimulationInstance.json#/properties/simulation_id"
+    },
+    "current_status": {
+      "$ref": "SimulationInstance.json#/properties/status"
+    },
+    "previous_status": {
+      "$ref": "SimulationInstance.json#/properties/status"
+    },
+    "message": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

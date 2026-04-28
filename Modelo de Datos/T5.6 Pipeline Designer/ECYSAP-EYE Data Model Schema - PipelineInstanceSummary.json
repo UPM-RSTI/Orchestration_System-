@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PipelineInstanceSummary",
+  "description": "Summary schema (card) for a pipeline instance shown in the global designer view.",
+  "type": "object",
+  "required": [
+    "pipeline_id",
+    "mission_characterization_id",
+    "classification_level",
+    "pipeline_execution_mode",
+    "pipeline_status"
+  ],
+  "properties": {
+    "pipeline_id": {
+      "$ref": "PipelineInstance.json#/properties/pipeline_id"
+    },
+    "pipeline_description": {
+      "$ref": "PipelineInstance.json#/properties/pipeline_description"
+    },
+    "mission_characterization_id": {
+      "$ref": "PipelineInstance.json#/properties/mission_characterization_id"
+    },
+    "classification_level": {
+      "$ref": "PipelineInstance.json#/properties/classification_level"
+    },
+    "pipeline_execution_mode": {
+      "$ref": "PipelineInstance.json#/properties/pipeline_execution_mode"
+    },
+    "pipeline_status": {
+      "$ref": "PipelineInstance.json#/properties/pipeline_status"
+    },
+    "results_summary": {
+      "$ref": "PipelineInstance.json#/properties/results_summary"
+    },
+    "models": {
+      "$ref": "PipelineInstance.json#/properties/pipeline_models"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "$ref": "PipelineInstance.json#/properties/metadata/properties/tags"
+        },
+        "created_at": {
+          "$ref": "PipelineInstance.json#/properties/metadata/properties/created_at"
+        },
+        "updated_at": {
+          "$ref": "PipelineInstance.json#/properties/metadata/properties/updated_at"
+        },
+        "created_by": {
+          "$ref": "PipelineInstance.json#/properties/metadata/properties/created_by"
+        }
+      }
+    }
+  }
+}

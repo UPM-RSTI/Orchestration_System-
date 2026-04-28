@@ -1,0 +1,38 @@
+{
+  "id": "m3",
+  "name": "Risk Assessment",
+  "desc": "Compute probability, impact, MoS decrement per mission objective.",
+  "inputs": [
+    "Threat Likelihood vectors"
+  ],
+  "outputs": [
+    "Risk score"
+  ],
+  "intermediate": [
+    "CIA weights",
+    "CVSS means"
+  ],
+  "compatibleInputs": [
+    "m2"
+  ],
+  "compatibleOutputs": [
+    "m4"
+  ],
+  "jsonFormat": "{\n  \"threat_id\": \"T001\",\n  \"threat_name\": \"Phishing Attack\"\n}",
+  "parameters": {
+    "Confidentiality": 0.1,
+    "Integrity": 0.1,
+    "Availability": 0.1,
+    "Priority": 0.1,
+    "Status": 0.1
+  },
+  "execution": {
+    "mode": "Single Run",
+    "duration": 1,
+    "intervention": "Fully Automated"
+  },
+  "outputConfig": {
+    "variables": "Risk Score, Mission degradation%",
+    "visualization": "Heatmap, Timeline, Graph"
+  }
+}

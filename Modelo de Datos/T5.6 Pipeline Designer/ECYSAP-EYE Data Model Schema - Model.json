@@ -1,0 +1,131 @@
+{
+  "$id": "ModelDefinition.json",
+  "title": "ModelDefinition",
+  "type": "object",
+  "required": [
+    "model_id",
+    "model_name",
+    "model_description",
+    "model_version",
+    "input_data_types",
+    "output_data_types",
+    "compatible_input_models",
+    "compatible_output_models",
+    "model_parameters"
+  ],
+  "properties": {
+    "model_id": {
+      "type": "string",
+      "description": "Unique identifier for the model"
+    },
+
+    "model_name": {
+      "type": "string",
+      "description": "Human-readable name of the model"
+    },
+
+    "model_description": {
+      "type": "string",
+      "description": "Full description of the model and its purpose"
+    },
+
+    "model_version": {
+      "type": "string",
+      "description": "Version identifier of the model (semantic versioning recommended)"
+    },
+
+    "input_data_types": {
+      "type": "array",
+      "description": "Data types this model expects as inputs",
+      "items": {
+        "type": "string",
+        "enum": [
+          "risk_matrix",
+          "cia_weights",
+          "cvss_metrics",
+          "asset_inventory",
+          "threat_catalog",
+          "likelihood_scores",
+          "impact_scores",
+          "probability_distribution",
+          "time_series",
+          "vector_embedding"
+        ]
+      }
+    },
+
+    "output_data_types": {
+      "type": "array",
+      "description": "Data types this model produces as outputs",
+      "items": {
+        "type": "string",
+        "enum": [
+          "risk_matrix",
+          "cia_weights",
+          "cvss_metrics",
+          "asset_inventory",
+          "threat_catalog",
+          "likelihood_scores",
+          "impact_scores",
+          "probability_distribution",
+          "time_series",
+          "vector_embedding"
+        ]
+      }
+    },
+
+    "compatible_input_models": {
+      "type": "array",
+      "description": "List of model IDs or model types that can feed data into this model",
+      "items": {
+        "type": "string",
+        "enum": [
+          "cyber_isr",
+          "threat_gen",
+          "risk_calc",
+          "prop_sim",
+          "counter_plan",
+          "counter_exec",
+          "trade_off_opt",
+          "att&ck_viz",
+          "impact_viz",
+          "asset_enricher",
+          "likelihood_model",
+          "impact_model"
+        ]
+      }
+    },
+
+    "compatible_output_models": {
+      "type": "array",
+      "description": "List of model IDs or types that can consume this model's output",
+      "items": {
+        "type": "string",
+        "enum": [
+          "cyber_isr",
+          "threat_gen",
+          "risk_calc",
+          "prop_sim",
+          "counter_plan",
+          "counter_exec",
+          "trade_off_opt",
+          "att&ck_viz",
+          "impact_viz",
+          "asset_enricher",
+          "likelihood_model",
+          "impact_model"
+        ]
+      }
+    },
+
+    "model_parameters": {
+      "type": "object",
+      "description": "Flexible parameter template for the model. Keys represent parameter names. Values may include any metadata describing how the frontend should render or validate these parameters.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "Arbitrary parameter metadata",
+        "additionalProperties": true
+      }
+    }
+  }
+}
