@@ -8,7 +8,6 @@
     "mission_characterization_id",
     "classification_level",
     "pipeline_execution_mode",
-    "pipeline_status",
     "metadata",
     "pipeline_input"
   ],
@@ -27,24 +26,33 @@
     },
     "classification_level": {
       "type": "string",
-      "enum": ["unclassified", "confidential", "secret", "top-secret"],
+      "enum": [
+        "unclassified",
+        "confidential",
+        "secret",
+        "top-secret"
+      ],
       "description": "Security classification level of the pipeline"
     },
     "pipeline_execution_mode": {
       "type": "string",
-      "enum": ["deterministic", "monte_carlo", "probabilistic"],
+      "enum": [
+        "deterministic",
+        "monte_carlo",
+        "probabilistic"
+      ],
       "description": "Default execution mode for the pipeline"
-    },
-    "pipeline_status": {
-      "type": "string",
-      "enum": ["validated", "tested", "planned", "archived"],
-      "description": "Current lifecycle status of the pipeline"
     },
     "pipeline_models": {
       "type": "array",
       "items": {
         "type": "string",
-        "enum": ["threat_gen", "risk_calc", "prop_sim", "impact_viz"]
+        "enum": [
+          "threat_gen",
+          "risk_calc",
+          "prop_sim",
+          "impact_viz"
+        ]
       },
       "description": "List of models used in the pipeline"
     },
@@ -54,11 +62,18 @@
     },
     "metadata": {
       "type": "object",
-      "required": ["tags", "created_at", "updated_at", "created_by"],
+      "required": [
+        "tags",
+        "created_at",
+        "updated_at",
+        "created_by"
+      ],
       "properties": {
         "tags": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Keywords or tags associated with the pipeline"
         },
         "notes": {
@@ -80,7 +95,10 @@
           "description": "User ID of the creator"
         },
         "last_validated_at": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "format": "date-time",
           "description": "ISO 8601 timestamp of last validation or null if never validated"
         }
@@ -100,16 +118,27 @@
         },
         "initial_conditions_targets": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "IDs of nodes that consume the initial conditions"
         },
         "initial_metadata": {
           "type": "object",
-          "required": ["mission_phase", "system_profile", "environment_context"],
+          "required": [
+            "mission_phase",
+            "system_profile",
+            "environment_context"
+          ],
           "properties": {
             "mission_phase": {
               "type": "string",
-              "enum": ["planning", "pre-deployment", "deployment", "post-mission"]
+              "enum": [
+                "planning",
+                "pre-deployment",
+                "deployment",
+                "post-mission"
+              ]
             },
             "system_profile": {
               "type": "string",
@@ -121,13 +150,17 @@
     },
     "pipeline_nodes": {
       "type": "array",
-      "items": { "$ref": "#/definitions/node" },
+      "items": {
+        "$ref": "#/definitions/node"
+      },
       "description": "List of nodes in the pipeline",
       "default": []
     },
     "pipeline_connections": {
       "type": "array",
-      "items": { "$ref": "#/definitions/connection" },
+      "items": {
+        "$ref": "#/definitions/connection"
+      },
       "description": "List of connections between nodes",
       "default": []
     }
