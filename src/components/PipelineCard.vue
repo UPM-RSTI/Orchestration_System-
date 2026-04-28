@@ -14,15 +14,6 @@ const props = defineProps({
 
 const emit = defineEmits(['seleccionar']);
 
-const statusClass = computed(() => {
-  const status = props.pipeline.pipeline_status?.toLowerCase() || 'planned';
-  if (status === 'validated') return 'status-validated';
-  if (status === 'tested') return 'status-tested';
-  if (status === 'planned') return 'status-planned';
-  if (status === 'archived') return 'status-archived';
-  return 'status-default';
-});
-
 const modelsList = computed(() => {
   if (!props.pipeline?.pipeline_nodes || !Array.isArray(props.pipeline.pipeline_nodes)) return [];
   
@@ -64,26 +55,13 @@ const dagNodes = computed(() => {
         </span>
       </div>
     </div>
-
-    <div class="card-tags-section">
-      <div class="tags-group">
-        <span class="meta-label">Status</span>
-        <span class="status-badge" :class="statusClass">
-          <span class="status-icon" v-if="pipeline.pipeline_status === 'validated'">◉</span>
-          <span class="status-icon" v-else-if="pipeline.pipeline_status === 'tested'">◎</span>
-          <span class="status-icon" v-else-if="pipeline.pipeline_status === 'planned'">📅</span>
-          <span class="status-icon" v-else>■</span>
-          {{ pipeline.pipeline_status?.charAt(0).toUpperCase() + pipeline.pipeline_status?.slice(1) }}
-        </span>
-      </div>
       
-      <div class="tags-group models-group">
-        <span class="meta-label">Models</span>
-        <div class="models-list">
-          <span v-for="model in modelsList" :key="model" class="model-badge">
-            {{ model }}
-          </span>
-        </div>
+    <div class="tags-group models-group">
+      <span class="meta-label">Models</span>
+      <div class="models-list">
+        <span v-for="model in modelsList" :key="model" class="model-badge">
+          {{ model }}
+        </span>
       </div>
     </div>
 
@@ -202,11 +180,6 @@ const dagNodes = computed(() => {
   color: #334155;
 }
 
-.card-tags-section {
-  display: flex;
-  gap: 24px;
-}
-
 .tags-group {
   display: flex;
   flex-direction: column;
@@ -216,23 +189,6 @@ const dagNodes = computed(() => {
 .models-group {
   flex-grow: 1;
 }
-
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  width: fit-content;
-}
-
-/* Colores de Estado */
-.status-validated { background-color: #D1FAE5; color: #065F46; }
-.status-tested { background-color: #E0F2FE; color: #0369A1; }
-.status-planned { background-color: #FFEDD5; color: #C2410C; }
-.status-archived { background-color: #F1F5F9; color: #475569; }
 
 .models-list {
   display: flex;
@@ -249,26 +205,11 @@ const dagNodes = computed(() => {
   font-weight: 500;
 }
 
-.card-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-grow: 1;
-}
-
 .summary-text {
   font-size: 12px;
   color: #475569;
   margin: 0;
   line-height: 1.4;
-}
-
-/* Estilos del flujo DAG */
-.card-dag {
-  display: flex;
-  align-items: center;
-  margin-top: auto; 
-  padding-top: 16px; /* Un poco más de espacio respecto al texto superior */
 }
 
 .start-circle {
@@ -277,11 +218,6 @@ const dagNodes = computed(() => {
   border: 1px solid #94A3B8;
   border-radius: 50%;
   flex-shrink: 0; /* Evita que el círculo se deforme */
-}
-
-.dag-step {
-  display: flex;
-  align-items: center;
 }
 
 .dag-arrow {

@@ -18,167 +18,10 @@ const showToast = ref(false);
 const toastPipelineId = ref('');
 const toastAction = ref('');
 
-
-// --- CONSTANTE DE MODELOS RESTAURADA CON TODOS TUS DETALLES ---
-/*
-const availableModels = ref([
-  // --- MODELOS ORIGINALES (Mantenidos) ---
-  { 
-    id: 'm1', name: 'Cyber ISR', desc: 'Normalize sensor/telemetry and intelligence feeds.',
-    inputs: ['Sensor nodes', 'Network telemetry'], outputs: ['Intel signal score'],
-    intermediate: ['Cross correlation', 'Confidence min'],
-    compatibleInputs: [], compatibleOutputs: ['m2'],
-    parameters: { use_external_feeds: 1, feed_confidence_multiplier: 1.1, confidence_minimum: 0.55 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'n_detected_anomalies, intel_signal_score', visualization: 'Timeline, Heatmap' }
-  },
-  { 
-    id: 'm2', name: 'Threat Generation', desc: 'Produce candidate threat scenarios (attackers, TTPs).',
-    inputs: ['Intel signal score'], outputs: ['Threat Likelihood vectors'],
-    intermediate: ['Adversary profiles', 'Complexity factor'],
-    compatibleInputs: ['m1'], compatibleOutputs: ['m3', 'm8'],
-    parameters: { max_attack_steps: 5, complexity_factor: 4 },
-    execution: { mode: 'Monte Carlo', duration: 1, intervention: 'Full Human Supervision' },
-    outputConfig: { variables: 'threat_vector_score, scenario_probability_pct', visualization: 'Heatmap, Timeline, Graph' }
-  },
-  { 
-    id: 'm3', name: 'Risk Assessment', desc: 'Compute probability, impact, MoS decrement per mission objective.',
-    inputs: ['Threat Likelihood vectors'], outputs: ['Risk score'],
-    intermediate: ['CIA weights', 'CVSS means'],
-    compatibleInputs: ['m2', 'm11'], compatibleOutputs: ['m4'],
-    jsonFormat: '{\n  "threat_id": "T001",\n  "threat_name": "Phishing Attack",\n  "threat_category": "Social Engineering"\n}',
-    parameters: { Confidentiality: 0.1, Integrity: 0.1, Availability: 0.1, Priority: 0.1, Status: 0.1 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'Risk Score, Mission degradation%', visualization: 'Heatmap, Timeline, Graph' }
-  },
-  { 
-    id: 'm4', name: 'Exposure/Propagation Simulation', desc: 'Simulate lateral movement and mission propagation, compute cumulative mission impact (ΔMoS) per objective.',
-    inputs: ['Risk score'], outputs: ['Exposure score'],
-    intermediate: ['Propagation depth', 'Uncertainty analysis'],
-    compatibleInputs: ['m3'], compatibleOutputs: ['m5', 'm7'],
-    parameters: { max_propagation_depth: 6, result_aggregation_mode: 1 },
-    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Semi Automated' },
-    outputConfig: { variables: 'mission_degradation_pct, exposure_score', visualization: 'Heatmap, Timeline' }
-  },
-  { id: 'm5', name: 'Countermeasure Planner (Proactive)', desc: 'Evaluate mitigation alternatives, cost/effectiveness.', inputs: ['Exposure score'], outputs: ['Mitigation Score'], intermediate: [], compatibleInputs: ['m4'], compatibleOutputs: ['m6'], parameters: { Effectiveness: 0.8 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Mitigation Score', visualization: 'Graph' } },
-  { id: 'm6', name: 'Countermeasure Executor (Reactive)', desc: 'Generate recommended reactive actions (isolation, blacklists).', inputs: ['Mitigation Score'], outputs: ['Actions Applied'], intermediate: [], compatibleInputs: ['m5'], compatibleOutputs: ['m9'], parameters: { Isolation_Level: 0.9 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Actions Applied', visualization: 'Timeline' } },
-  { id: 'm7', name: 'Trade-off Optimizer', desc: 'Select countermeasure subset to maximize MoS subject to constraints (time, resources).', inputs: ['Exposure score'], outputs: ['Optimization Metric'], intermediate: [], compatibleInputs: ['m4'], compatibleOutputs: ['m9'], parameters: { Cost_Weight: 0.5, Time_Weight: 0.5 }, execution: { mode: 'Monte Carlo', duration: 3, intervention: 'Fully Automated' }, outputConfig: { variables: 'Optimization Metric', visualization: 'Heatmap' } },
-  { id: 'm8', name: 'Visualization/ATT&CK Mapper', desc: 'Map detected TTPs to MITRE and produce heatmaps.', inputs: ['Threat Likelihood vectors'], outputs: ['TTP Coverage'], intermediate: [], compatibleInputs: ['m2'], compatibleOutputs: ['m9'], parameters: { Map_Depth: 1.0 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'TTP Coverage', visualization: 'Heatmap' } },
-  { id: 'm9', name: 'Metrics Aggregator & Scorecard', desc: 'Compile objective scores and mission success probability.', inputs: ['Actions Applied', 'Optimization Metric', 'TTP Coverage'], outputs: ['Overall Score'], intermediate: [], compatibleInputs: ['m6', 'm7', 'm8'], compatibleOutputs: [], parameters: { Aggregation_Weight: 1.0 }, execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' }, outputConfig: { variables: 'Overall Score', visualization: 'Graph' } },
-
-  // --- NUEVOS MODELOS INTEGADOS ---
-  { 
-    id: 'm10', name: 'Potential Risk Calculation', desc: 'Analítico predictivo. Calcula riesgo hipotético basado en un CKT alternativo y parámetros what-if.',
-    inputs: ['CKT Alternative', 'What-if parameters'], outputs: ['Hypothetical Risk', 'Risk Trends'],
-    intermediate: ['Trend variance'], compatibleInputs: ['m14', 'm15'], compatibleOutputs: ['m18'],
-    parameters: { projection_days: 30, confidence_interval: 0.95 },
-    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Semi Automated' },
-    outputConfig: { variables: 'hypothetical_risk_score, trend_slope', visualization: 'Graph, Timeline' }
-  },
-  { 
-    id: 'm11', name: 'CKT Determination', desc: 'Priorización de activos y servicios críticos basándose en el CKT base y contexto misional.',
-    inputs: ['CKT Baseline', 'Mission Context'], outputs: ['Prioritized Assets'],
-    intermediate: ['Centrality score'], compatibleInputs: ['m13'], compatibleOutputs: ['m3', 'm2'],
-    parameters: { criticality_threshold: 0.8 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'asset_rank, criticality_index', visualization: 'Graph, Table' }
-  },
-  { 
-    id: 'm12', name: 'Pipeline Execution Control', desc: 'Orquestación maestra. Controla la ejecución de DAGs sobre diferentes CKTs.',
-    inputs: ['Pipeline DAG', 'CKTs'], outputs: ['Execution Traces'],
-    intermediate: ['State locks'], compatibleInputs: ['m16'], compatibleOutputs: ['m17'],
-    parameters: { max_concurrent_nodes: 5 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'execution_status, node_latency', visualization: 'Timeline' }
-  },
-  { 
-    id: 'm13', name: 'CKT Characterisation - Baseline', desc: 'Genera el modelo estructural base versionado a partir de la arquitectura y activos.',
-    inputs: ['Architecture specs', 'Asset list'], outputs: ['CKT Baseline'],
-    intermediate: ['Topology graph'], compatibleInputs: [], compatibleOutputs: ['m11', 'm14'],
-    parameters: { version_tag: '1.0' },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Semi Automated' },
-    outputConfig: { variables: 'node_count, edge_count', visualization: 'Graph' }
-  },
-  { 
-    id: 'm14', name: 'CKT Characterisation - Alternative', desc: 'Construye un CKT alternativo aplicando modificaciones al Baseline.',
-    inputs: ['CKT Baseline', 'Modifications'], outputs: ['CKT Alternative'],
-    intermediate: ['Delta diffs'], compatibleInputs: ['m13'], compatibleOutputs: ['m10', 'm18'],
-    parameters: { apply_strict_validation: true },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'modified_nodes_count', visualization: 'Graph' }
-  },
-  { 
-    id: 'm15', name: 'CKT Characterisation - Excursions', desc: 'Exploración What-if: Inyecta cambios hipotéticos en masa a la arquitectura.',
-    inputs: ['CKT Alternative', 'Hypothesis rules'], outputs: ['CKT Excursion'],
-    intermediate: ['Rule validations'], compatibleInputs: ['m14'], compatibleOutputs: ['m10', 'm18'],
-    parameters: { excursion_depth: 3 },
-    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Semi Automated' },
-    outputConfig: { variables: 'excursion_variance', visualization: 'Heatmap' }
-  },
-  { 
-    id: 'm16', name: 'Analytical Pipeline (DAG) Builder', desc: 'Modelo estructural de ejecución. Transforma dependencias de modelos en un Pipeline DAG ejecutable.',
-    inputs: ['Models list', 'Dependencies'], outputs: ['Pipeline DAG'],
-    intermediate: ['Topological sort'], compatibleInputs: [], compatibleOutputs: ['m12'],
-    parameters: { allow_cycles: false },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'dag_depth, validation_status', visualization: 'Graph' }
-  },
-  { 
-    id: 'm17', name: 'Pipeline Execution State', desc: 'Monitoriza eventos de ejecución y gestiona estados (CREATED, RUNNING, etc).',
-    inputs: ['Execution Traces'], outputs: ['Current State'],
-    intermediate: ['Event queue'], compatibleInputs: ['m12'], compatibleOutputs: ['m22'],
-    parameters: { poll_interval_ms: 1000 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'status_label, progress_pct', visualization: 'Timeline' }
-  },
-  { 
-    id: 'm18', name: 'Scenario Comparison', desc: 'Compara múltiples CKTs y resultados de escenarios generando heatmaps de diferencias.',
-    inputs: ['Hypothetical Risk', 'CKT Excursion'], outputs: ['Scenario Comparatives'],
-    intermediate: ['Distance matrix'], compatibleInputs: ['m10', 'm15'], compatibleOutputs: ['m22'],
-    parameters: { comparison_metric: 'risk_delta' },
-    execution: { mode: 'Single Run', duration: 2, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'max_divergence, mean_delta', visualization: 'Heatmap' }
-  },
-  { 
-    id: 'm19', name: 'Reporting', desc: 'Consolida metadatos y resultados analíticos en informes estructurados finales.',
-    inputs: ['Overall Score', 'Scenario Comparatives'], outputs: ['Structured Report'],
-    intermediate: ['Report templates'], compatibleInputs: ['m9', 'm18'], compatibleOutputs: [],
-    parameters: { format: 'PDF', include_raw_data: false },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'report_url, generation_time', visualization: 'Table' }
-  },
-  { 
-    id: 'm20', name: 'Opportunity Discovery', desc: 'Descubre Cyber Opportunities evaluando CKT, vectores e hipótesis.',
-    inputs: ['CKT Alternative', 'Threat Likelihood vectors'], outputs: ['Cyber Opportunities'],
-    intermediate: ['Vulnerability clusters'], compatibleInputs: ['m14', 'm2'], compatibleOutputs: ['m21'],
-    parameters: { discovery_heuristic: 'aggressive' },
-    execution: { mode: 'Monte Carlo', duration: 2, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'opportunities_found_count', visualization: 'Graph' }
-  },
-  { 
-    id: 'm21', name: 'Opportunity Assessment', desc: 'Evalúa oportunidades según utilidad, coste, riesgo y viabilidad.',
-    inputs: ['Cyber Opportunities'], outputs: ['Opportunity Assessment Score'],
-    intermediate: ['Utility weights'], compatibleInputs: ['m20'], compatibleOutputs: ['m22'],
-    parameters: { utility_weight: 0.4, risk_tolerance: 0.5 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Semi Automated' },
-    outputConfig: { variables: 'feasibility_index, net_utility', visualization: 'Heatmap' }
-  },
-  { 
-    id: 'm22', name: 'Opportunity Window Identification', desc: 'Identifica ventanas temporales óptimas para actuar según el assessment.',
-    inputs: ['Opportunity Assessment Score', 'Current State'], outputs: ['Optimal Time Windows'],
-    intermediate: ['Time series forecast'], compatibleInputs: ['m21', 'm17'], compatibleOutputs: [],
-    parameters: { min_window_duration_hrs: 2 },
-    execution: { mode: 'Single Run', duration: 1, intervention: 'Fully Automated' },
-    outputConfig: { variables: 'window_start, window_end', visualization: 'Timeline' }
-  }
-]);
-*/
-
-//NUEVO Mario 22/04
-///////////
 const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
 const availableModels = ref<any[]>([]);
-  const loadModels = async () => {
+
+const loadModels = async () => {
   try {
     const response = await fetch(`${BACKEND_URL}/models`);
 
@@ -192,8 +35,6 @@ const availableModels = ref<any[]>([]);
     console.error('Error loading models from backend:', error);
   }
 };
-
-//////
 
 const canvasNodes = ref<any[]>([]);
 const connections = ref<{ id: string, source: number, target: number }[]>([]);
@@ -396,47 +237,93 @@ const deleteSelectedNode = () => {
 const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Delete' || event.key === 'Backspace') { if ((event.target as HTMLElement).tagName !== 'INPUT' && !(event.target as HTMLElement).isContentEditable) deleteSelectedNode(); } };
 
 // --- INICIALIZACIÓN ---
-onMounted(() => { 
+const loadPipelineData = async (id: string) => {
+  try {
+    // 1. Buscamos en el backend
+    let backendPipes: any[] = [];
+    try {
+      const response = await fetch(`${BACKEND_URL}/pipelines/all`);
+      if (response.ok) {
+        const data = await response.json();
+        backendPipes = Array.isArray(data) ? data : Object.values(data);
+      }
+    } catch (e) {
+      console.warn("No se pudo conectar al backend para leer pipelines.");
+    }
 
-// NUEVO Mario
-  loadModels();
-//
+    // 2. Buscamos en la caché local del usuario
+    let localPipes: any[] = [];
+    const savedData = localStorage.getItem('pipelines_user_db');
+    if (savedData) {
+      localPipes = JSON.parse(savedData);
+    }
 
-  window.addEventListener('keydown', handleKeyDown); 
+    // 3. Juntamos todo y buscamos el que coincida
+    const allPipelines = [...backendPipes, ...localPipes];
+    const existingPipeline = allPipelines.find((p: any) => p.pipeline_id === id || p.name === id);
 
-  const routeId = route.params.id as string;
-  if (routeId) {
-    const savedData = localStorage.getItem('pipelines_db');
-    const pipelines = savedData ? JSON.parse(savedData) : [];
-    const existingPipeline = pipelines.find((p: any) => p.pipeline_id === routeId);
-    
     if (existingPipeline) {
-      pipelineId.value = existingPipeline.pipeline_id;
-      canvasNodes.value = existingPipeline.pipeline_nodes || [];
+      pipelineId.value = existingPipeline.pipeline_id || existingPipeline.name;
       pipelineStatus.value = existingPipeline.pipeline_status || 'planned';
-      connections.value = existingPipeline.pipeline_connections || [];
+
+      // --- ARREGLO 1: REHIDRATAR LOS NODOS ---
+      // Fusionamos los datos de la instancia con los datos originales del modelo (sliders, config, etc)
+      const rawNodes = existingPipeline.pipeline_nodes || existingPipeline.nodes || [];
+      canvasNodes.value = rawNodes.map((node: any, index: number) => {
+        const modelId = node.node_type || node.modelId || node.id;
+        const baseModel = availableModels.value.find(m => m.id === modelId) || {}; // Ahora sí los encontrará
+
+        return {
+          ...baseModel, // Trae parameters, execution y outputConfig del models.json
+          ...node,      // Sobrescribe con los datos específicos de este pipeline
+          instanceId: node.node_id || node.instanceId || `node-${Date.now()}-${index}`,
+          name: node.node_name || node.name || baseModel.name || 'Unknown Node',
+          parameters: node.node_parameters || node.parameters || baseModel.parameters || {},
+          x: node.x !== undefined ? node.x : 100 + (index * 260),
+          y: node.y !== undefined ? node.y : 200
+        };
+      });
+
+      // --- ARREGLO 2: REHIDRATAR LAS CONEXIONES ---
+      // Traducimos del esquema nuevo al esquema visual del Front
+      const rawEdges = existingPipeline.pipeline_connections || existingPipeline.edges || [];
+      connections.value = rawEdges.map((edge: any, index: number) => ({
+        id: edge.connection_id || edge.id || `conn-${Date.now()}-${index}`,
+        source: edge.source_node_id || edge.source,
+        target: edge.target_node_id || edge.target
+      }));
+
     } else {
       alert("Pipeline not found!");
       router.push('/');
     }
+  } catch (error) {
+    console.error("Error crítico cargando pipeline:", error);
+    router.push('/');
+  }
+};
+
+// ¡CLAVE! Ponemos el onMounted como 'async' y le clavamos un 'await' a loadModels
+onMounted(async () => { 
+  await loadModels(); // ⏱️ ESPERAMOS a que lleguen los modelos antes de cargar el pipeline
+  window.addEventListener('keydown', handleKeyDown); 
+
+  const routeId = route.params.id as string;
+  if (routeId) {
+    await loadPipelineData(routeId); // ESPERAMOS a que cargue el pipeline
   } else {
     isDirty.value = true;
   }
 });
+
 onUnmounted(() => { window.removeEventListener('keydown', handleKeyDown); });
-const handleHelpAlert = () => { window.alert('Preguntar para qué sirvo :)'); };
-
-
-
-// MARIO 22/04/2026
-//////////////////////////////////////////////////////////////////////////////////////////////
 
 const buildPipelinePayload = () => {
   return {
     name: pipelineId.value,
     nodes: canvasNodes.value.map((node: any) => ({
       id: String(node.instanceId),
-      modelId: node.id
+      modelId: node.id || node.node_type
     })),
     edges: connections.value.map((conn: any) => ({
       source: String(conn.source),
@@ -466,8 +353,6 @@ const validatePipelineWithBackend = async () => {
   }
 };
 
-
-
 const createExecutionInBackend = async () => {
   try {
     const payload = buildPipelinePayload();
@@ -492,10 +377,7 @@ const createExecutionInBackend = async () => {
     throw error;
   }
 };
-///////////////////////////////////////////////////////////////////////////////////////
 
-
-// VERSIÓN MARIO
 const savePipeline = async (navigateBack = true) => {
   try {
     const validationResult = await validatePipelineWithBackend();
@@ -519,13 +401,13 @@ const savePipeline = async (navigateBack = true) => {
     return;
   }
 
-  const savedData = localStorage.getItem('pipelines_db');
+  const savedData = localStorage.getItem('pipelines_user_db');
   let currentPipelines = savedData ? JSON.parse(savedData) : [];
 
-  // 1. VALIDACIÓN DE NOMBRES DUPLICADOS
+  // 1. VALIDACIÓN DE NOMBRES DUPLICADOS (Soporta id nuevo y antiguo)
   const isDuplicate = currentPipelines.some((p: any) => 
-    p.pipeline_id.toLowerCase() === pipelineId.value.toLowerCase() && 
-    p.pipeline_id !== route.params.id
+    (p.pipeline_id || p.name || '').toLowerCase() === pipelineId.value.toLowerCase() && 
+    (p.pipeline_id || p.name) !== route.params.id
   );
 
   if (isDuplicate) {
@@ -538,28 +420,6 @@ const savePipeline = async (navigateBack = true) => {
     return;
   }
 
-
-// --- GUARDAR PIPELINE (Con validación de duplicados y TOAST) ---
-/*const savePipeline = (navigateBack = true) => {
-  const savedData = localStorage.getItem('pipelines_db');
-  let currentPipelines = savedData ? JSON.parse(savedData) : [];
-
-  // 1. VALIDACIÓN DE NOMBRES DUPLICADOS
-  const isDuplicate = currentPipelines.some((p: any) => 
-    p.pipeline_id.toLowerCase() === pipelineId.value.toLowerCase() && 
-    p.pipeline_id !== route.params.id
-  );
-
-  if (isDuplicate) {
-    openModal({
-      title: 'Error',
-      message: `A pipeline with the name <b>${pipelineId.value}</b> already exists. Please choose a different name.`,
-      buttonText: 'Continue',
-      action: closeModal
-    });
-    return;
-  }
-*/
   // 2. CREACIÓN O ACTUALIZACIÓN
   const currentPipelineData = {
     pipeline_id: pipelineId.value,
@@ -583,7 +443,7 @@ const savePipeline = async (navigateBack = true) => {
   };
 
   if (route.params.id) {
-    const index = currentPipelines.findIndex((p: any) => p.pipeline_id === route.params.id);
+    const index = currentPipelines.findIndex((p: any) => (p.pipeline_id || p.name) === route.params.id);
     if (index !== -1) {
       currentPipelineData.metadata.created_at = currentPipelines[index].metadata?.created_at || currentPipelineData.metadata.created_at;
       currentPipelines[index] = { ...currentPipelines[index], ...currentPipelineData };
@@ -594,7 +454,7 @@ const savePipeline = async (navigateBack = true) => {
     currentPipelines.push(currentPipelineData);
   }
 
-  localStorage.setItem('pipelines_db', JSON.stringify(currentPipelines));
+  localStorage.setItem('pipelines_user_db', JSON.stringify(currentPipelines));
   isDirty.value = false;
 
   // Mostramos el Toast de Éxito
@@ -608,101 +468,6 @@ const savePipeline = async (navigateBack = true) => {
   }
 };
 
-
-/*
-// --- EJECUTAR PIPELINE Y CREAR SIMULACIÓN ---
-const runPipeline = async () => {
-  // 1. Guardar estado del pipeline como tested
-  pipelineStatus.value = 'tested';
-  savePipeline(false); // Guardamos sin navegar
-
-  // 2. Lógica para generar las iniciales
-  const match = pipelineId.value.match(/^(.*?)(?:\s*(\(\d+\)))?$/);
-  const baseName = match ? match[1].trim() : pipelineId.value.trim();
-  const suffix = match && match[2] ? match[2] : '';
-  
-  const initials = baseName
-    .split(/[\s_-]+/)
-    .map(word => word.charAt(0))
-    .filter(Boolean)
-    .join('')
-    .toUpperCase();
-
-  const simPrefix = `SIM-${initials}${suffix}-`;
-
-  // 3. Buscar en la "Base de Datos" de simulaciones para calcular el siguiente número
-  const savedSims = localStorage.getItem('simulations_db');
-  let simulations = savedSims ? JSON.parse(savedSims) : [];
-
-  const relatedSims = simulations.filter((s: any) => s.simulation_id.startsWith(simPrefix));
-  let nextNum = 1;
-
-  if (relatedSims.length > 0) {
-    const nums = relatedSims.map((s: any) => {
-      const parts = s.simulation_id.split('-');
-      const lastPart = parts[parts.length - 1];
-      return parseInt(lastPart, 10) || 0;
-    });
-    nextNum = Math.max(...nums) + 1;
-  }
-
-  const newSimId = `${simPrefix}${nextNum.toString().padStart(3, '0')}`;
-
-  // ---------------------------------------------------------
-  // 4. NUEVO: LLAMADA A APACHE AIRFLOW (El Orquestador)
-  // ---------------------------------------------------------
-  // Usamos el puerto 18080 que es donde escucha Airflow
- const airflowUrl = `http://138.4.21.13:18080/api/v2/dags/PIPE-SILENTNODE-001/dagRuns`;
-
-  try {
-    const response = await fetch(airflowUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Basic ' + btoa('airflow:airflow') 
-      },
-      body: JSON.stringify({
-        conf: { "ckt_baseline_id": "CKT-BASE-v1.0" }
-      })
-    });
-
-    if (!response.ok) {
-      console.error(`Airflow devolvió un error: ${response.status} ${response.statusText}`);
-      // Podrías mostrar el Toast de error aquí si quisieras
-    } else {
-      const data = await response.json();
-      console.log("¡Pipeline disparado en Airflow con éxito!", data);
-    }
-  } catch (error) {
-    console.error("Fallo de red al conectar con Airflow:", error);
-  }
-  // ---------------------------------------------------------
-
-  // 5. Crear el objeto Simulación basado en tu esquema JSON
-  const newSimulation = {
-    simulation_id: newSimId,
-    pipeline_id: pipelineId.value,
-    pipeline_name: pipelineId.value,
-    status: 'Running',
-    mission_characterization_id: "MC-SILENTNODE-2025-01",
-    metadata: {
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      created_by: "current-user"
-    }
-  };
-
-  // 6. Guardar en LocalStorage y navegar al Executor
-  simulations.push(newSimulation);
-  localStorage.setItem('simulations_db', JSON.stringify(simulations));
-
-  router.push('/execution/simulations/' + newSimId);
-};
-
-*/
-
-///////////////////////////////////////////////////////////////////////////////////////////////
-///////////////////////////////////////////////////////////////////////////////////////////////
 const runPipeline = async () => {
   pipelineStatus.value = 'tested';
   await savePipeline(false);
@@ -767,9 +532,6 @@ const runPipeline = async () => {
     });
   }
 };
-///////////////////////////////////////////////////////////////////////////////////////////////
-///////////////////////////////////////////////////////////////////////////////////////////////
-
 
 const handleOverview = () => {
   router.push('/execution/simulations');
@@ -828,9 +590,9 @@ const handleOverview = () => {
           <div class="box-header"><h3>Mission Analysis Pipeline Viewer</h3></div>
           <div class="canvas-area" ref="canvasRef" @dragover.prevent @drop="onDrop" @mousedown.self="onCanvasMouseDown" @mousemove="onCanvasMouseMove" @mouseup="onCanvasMouseUp" @mouseleave="onCanvasMouseUp">
             <div class="canvas-controls">
-              <button @click="handleHelpAlert"><img src="/actions/BotonQueNoSeQueHace.svg" alt="Ayuda"></button>
               <div class="search-wrapper"><button class="search-icon" @click="showSearch = !showSearch"><img src="/Search.svg" alt="Search"></button><input v-if="showSearch" v-model="canvasSearchQuery" type="text" placeholder="Find model..." class="canvas-search-input"/></div>
-              <button @click="zoomIn">+</button><button @click="zoomOut">-</button><button @click="toggleFullscreen">⛶</button>
+              <button @click="zoomIn">+</button><button @click="zoomOut">-</button>
+              <button @click="toggleFullscreen">⛶</button>
             </div>
 
             <div class="canvas-content" :style="{ transform: `translate(${panX}px, ${panY}px) scale(${zoomLevel})` }">
@@ -840,9 +602,9 @@ const handleOverview = () => {
                 <path v-if="isConnecting" :d="calculateTempPath()" stroke="#0F92A3" stroke-width="2" stroke-dasharray="5,5" fill="none" />
               </svg>
 
-              <div v-for="node in canvasNodes" :key="node.instanceId" class="canvas-node" :class="{ 'node-active': selectedCanvasNode?.instanceId === node.instanceId, 'node-dimmed': isNodeDimmed(node.name) }" :style="{ top: node.y + 'px', left: node.x + 'px' }" @mousedown.stop="onNodeMouseDown(node, $event)">
+              <div v-for="node in canvasNodes" :key="node.instanceId" class="canvas-node" :class="{ 'node-active': selectedCanvasNode?.instanceId === node.instanceId, 'node-dimmed': isNodeDimmed(node.name || node.node_name) }" :style="{ top: node.y + 'px', left: node.x + 'px' }" @mousedown.stop="onNodeMouseDown(node, $event)">
                 <div class="port port-in" @mouseup.stop="finishConnection(node)"></div>
-                {{ node.name }}
+                {{ node.name || node.node_name }}
                 <div class="port port-out" @mousedown.stop="startConnection(node, $event)"></div>
               </div>
             </div>

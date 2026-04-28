@@ -1,209 +1,176 @@
 [
   {
-    "pipeline_id": "PIPE-SILENTNODE-001",
-    "pipeline_description": "Baseline Risk Assessment DAG.",
-    "mission_characterization_id": "MC-SILENTNODE-2025-001",
-    "classification_level": "top_secret",
+    "pipeline_id": "PIPE-CORE-001",
+    "pipeline_description": "Full intelligence to exposure simulation pipeline.",
+    "mission_characterization_id": "MC-OP-001",
+    "classification_level": "secret",
     "pipeline_execution_mode": "deterministic",
-    "pipeline_status": "validated",
-    "results_summary": "Identified top 3 mission-critical vulnerabilities: C2 relay authentication weakness, shared sensor credentials, and unencrypted radio backup exposure.",
     "metadata": {
-      "tags": ["cyber_ISR", "risk_assessment", "exposure_simulation"],
-      "notes": "",
-      "created_at": "2025-01-01T12:30:00Z",
-      "updated_at": "2025-01-04T09:10:00Z",
-      "created_by": "user-001",
-      "last_validated_at": null
+      "tags": ["intelligence", "risk", "exposure"],
+      "created_at": "2026-04-28T08:00:00Z",
+      "updated_at": "2026-04-28T08:30:00Z",
+      "created_by": "admin"
     },
+    "results_summary": "High exposure score (84%) detected on critical assets due to recent phishing campaigns.",
     "pipeline_input": {
-      "initial_conditions_id": "INITCOND-MC-2025-001",
-      "initial_conditions_targets": ["NODE-CYBER-ISR-01"],
-      "initial_metadata": {
-        "mission_phase": "pre-deployment",
-        "system_profile": "SYS-STATE-2025-A"
-      }
+      "initial_conditions_id": "IC-INTEL-BASE",
+      "initial_conditions_targets": ["n1"],
+      "initial_metadata": { "mission_phase": "planning", "system_profile": "alpha" }
     },
     "pipeline_nodes": [
-      {
-        "node_id": "NODE-CYBER-ISR-01",
-        "node_name": "Cyber ISR",
-        "node_type": "cyber_isr",
-        "model_version": "1.4.2",
-        "model_description": "Normalize sensor/telemetry and intelligence feeds.",
-        "node_parameters": {
-          "signal_sources": ["network_telemetry", "sensor_nodes"],
-          "use_external_feeds": true,
-          "feed_confidence_multiplier": 1.1,
-          "cross_correlation_depth": "medium",
-          "confidence_minimum": 0.55
-        },
-        "node_execution_settings": {
-          "execution_mode": "single_run",
-          "duration_hours": 1,
-          "human_intervention": "fully_automated"
-        },
-        "node_output_configuration": {
-          "variables": ["n_detected_anomalies", "intel_signal_score"],
-          "visualization_preferences": ["timeline", "heatmap"]
-        }
-      },
-      {
-        "node_id": "NODE-THREATGEN-01",
-        "node_name": "Threat Generation",
-        "node_type": "threat_gen",
-        "model_version": "3.2.0",
-        "model_description": "Produce candidate threat scenarios (attackers, TTPs).",
-        "node_parameters": {
-          "adversary_profiles": "insider",
-          "threat_model": "advanced",
-          "scenario_granularity": "fine",
-          "max_attack_steps": 5,
-          "complexity_factor": 4
-        },
-        "node_execution_settings": {
-          "execution_mode": "monte_carlo",
-          "simulation_runs": 500,
-          "duration_hours": 1,
-          "human_intervention": "full_human_supervision"
-        },
-        "node_output_configuration": {
-          "variables": ["threat_vector_score", "scenario_probability_pct"],
-          "visualization_preferences": ["heatmap", "timeline", "graph"]
-        }
-      },
-      {
-        "node_id": "NODE-RISKASSESS-01",
-        "node_name": "Risk Assessment",
-        "node_type": "risk_assess",
-        "model_version": "2.8.5",
-        "model_description": "Compute probability, impact, MoS decrement per mission objective.",
-        "node_parameters": {
-          "confidentiality": 0.1,
-          "integrity": 0.1,
-          "availability": 0.1,
-          "priority": 0.1,
-          "status": 0.1
-        },
-        "node_execution_settings": {
-          "execution_mode": "single_run",
-          "duration_hours": 1,
-          "human_intervention": "fully_automated"
-        },
-        "node_output_configuration": {
-          "variables": ["risk_score", "mission_degradation_pct"],
-          "visualization_preferences": ["heatmap", "timeline", "graph"]
-        }
-      },
-      {
-        "node_id": "NODE-EXPOSURE-01",
-        "node_name": "Exposure/Propagation Simulation",
-        "node_type": "prop_sim",
-        "model_version": "1.3.5",
-        "model_description": "Simulate lateral movement and mission propagation, compute cumulative mission impact (ΔMoS) per objective.",
-        "node_parameters": {
-          "max_propagation_depth": 6,
-          "result_aggregation_mode": "mean",
-          "include_uncertainty_analysis": true
-        },
-        "node_execution_settings": {
-          "execution_mode": "monte_carlo",
-          "simulation_runs": 500,
-          "duration_hours": 2,
-          "human_intervention": "semi_automated"
-        },
-        "node_output_configuration": {
-          "variables": ["mission_degradation_pct", "exposure_score", "top_affected_assets", "impact_distribution"],
-          "visualization_preferences": ["heatmap", "timeline", "graph"]
-        }
-      }
+      { "node_id": "n1", "node_name": "Cyber ISR", "node_type": "m1", "model_version": "1.0", "node_parameters": { "feed_confidence_multiplier": 1.1 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n2", "node_name": "Threat Generation", "node_type": "m2", "model_version": "1.0", "node_parameters": { "max_attack_steps": 5 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n3", "node_name": "Risk Assessment", "node_type": "m3", "model_version": "1.0", "node_parameters": { "Confidentiality": 0.1 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n4", "node_name": "Exposure Sim", "node_type": "m4", "model_version": "1.0", "node_parameters": { "max_propagation_depth": 6 }, "node_execution_settings": {}, "node_output_configuration": {} }
     ],
     "pipeline_connections": [
-      {
-        "connection_id": "CONN-000",
-        "source_node_id": "INITIAL_CONDITIONS",
-        "source_output": "initial_conditions_data",
-        "target_node_id": "NODE-CYBER-ISR-01",
-        "target_input": "initial_state"
-      },
-      {
-        "connection_id": "CONN-001",
-        "source_node_id": "NODE-CYBER-ISR-01",
-        "source_output": "intel_signal_score",
-        "target_node_id": "NODE-THREATGEN-01",
-        "target_input": "threat_signals"
-      },
-      {
-        "connection_id": "CONN-002",
-        "source_node_id": "NODE-THREATGEN-01",
-        "source_output": "scenario_probability_pct",
-        "target_node_id": "NODE-RISKASSESS-01",
-        "target_input": "threat_scenarios"
-      },
-      {
-        "connection_id": "CONN-003",
-        "source_node_id": "NODE-RISKASSESS-01",
-        "source_output": "risk_score",
-        "target_node_id": "NODE-EXPOSURE-01",
-        "target_input": "initial_risk_score"
-      }
+      { "connection_id": "c1", "source_node_id": "n1", "source_output": "out", "target_node_id": "n2", "target_input": "in" },
+      { "connection_id": "c2", "source_node_id": "n2", "source_output": "out", "target_node_id": "n3", "target_input": "in" },
+      { "connection_id": "c3", "source_node_id": "n3", "source_output": "out", "target_node_id": "n4", "target_input": "in" }
     ]
   },
   {
-    "pipeline_id": "PIPE-SILENTNODE-002",
-    "pipeline_description": "Alternative 1 - Sensor Isolation Simulation",
-    "mission_characterization_id": "MC-SILENTNODE-2025-01(ALT-BM-001)",
-    "classification_level": "secret",
-    "pipeline_execution_mode": "probabilistic",
-    "pipeline_status": "tested",
-    "results_summary": "Propagation reduced by 25%, but slower threat detection due to limited sensor communication.",
+    "pipeline_id": "PIPE-MITIG-002",
+    "pipeline_description": "Evaluates and applies reactive countermeasures to calculate overall system score.",
+    "mission_characterization_id": "MC-OP-002",
+    "classification_level": "confidential",
+    "pipeline_execution_mode": "monte_carlo",
     "metadata": {
-      "tags": ["sensor_isolation", "probabilistic"],
-      "notes": "",
-      "created_at": "2025-01-02T10:00:00Z",
-      "updated_at": "2025-01-04T11:00:00Z",
-      "created_by": "user-002",
-      "last_validated_at": null
+      "tags": ["mitigation", "defense"],
+      "created_at": "2026-04-27T10:15:00Z",
+      "updated_at": "2026-04-27T11:00:00Z",
+      "created_by": "sec-ops"
     },
+    "results_summary": "Applied 2 isolation rules. Overall mission success probability stabilized at 92%.",
     "pipeline_input": {
-      "initial_conditions_id": "INITCOND-MC-2025-002",
-      "initial_conditions_targets": ["NODE-CYBER-ISR-02"],
-      "initial_metadata": {
-        "mission_phase": "deployment",
-        "system_profile": "SYS-STATE-2025-B"
-      }
+      "initial_conditions_id": "IC-RISK-01",
+      "initial_conditions_targets": ["n5"],
+      "initial_metadata": { "mission_phase": "deployment", "system_profile": "beta" }
     },
     "pipeline_nodes": [
-      {
-        "node_id": "NODE-CYBER-ISR-02",
-        "node_name": "Cyber ISR",
-        "node_type": "cyber_isr",
-        "model_version": "1.4.2",
-        "model_description": "Sensor feeds.",
-        "node_parameters": {},
-        "node_execution_settings": {},
-        "node_output_configuration": {}
-      },
-      {
-        "node_id": "NODE-THREATGEN-02",
-        "node_name": "Mission Risk Assessment",
-        "node_type": "threat_gen",
-        "model_version": "3.2.0",
-        "model_description": "Threat scenarios.",
-        "node_parameters": {},
-        "node_execution_settings": {},
-        "node_output_configuration": {}
-      },
-      {
-        "node_id": "NODE-RISKASSESS-02",
-        "node_name": "Risk Heatmap",
-        "node_type": "risk_assess",
-        "model_version": "2.8.5",
-        "model_description": "Risk assessment.",
-        "node_parameters": {},
-        "node_execution_settings": {},
-        "node_output_configuration": {}
-      }
+      { "node_id": "n4", "node_name": "Exposure Sim", "node_type": "m4", "model_version": "1.0", "node_parameters": { "max_propagation_depth": 6 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n5", "node_name": "Proactive Planner", "node_type": "m5", "model_version": "1.0", "node_parameters": { "Effectiveness": 0.8 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n6", "node_name": "Reactive Executor", "node_type": "m6", "model_version": "1.0", "node_parameters": { "Isolation_Level": 0.9 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n9", "node_name": "Scorecard", "node_type": "m9", "model_version": "1.0", "node_parameters": { "Aggregation_Weight": 1.0 }, "node_execution_settings": {}, "node_output_configuration": {} }
     ],
-    "pipeline_connections": []
+    "pipeline_connections": [
+      { "connection_id": "c4", "source_node_id": "n4", "source_output": "out", "target_node_id": "n5", "target_input": "in" },
+      { "connection_id": "c5", "source_node_id": "n5", "source_output": "out", "target_node_id": "n6", "target_input": "in" },
+      { "connection_id": "c6", "source_node_id": "n6", "source_output": "out", "target_node_id": "n9", "target_input": "in" }
+    ]
+  },
+  {
+    "pipeline_id": "PIPE-TTP-MAP-003",
+    "pipeline_description": "Maps generated threats to MITRE ATT&CK framework and aggregates metrics.",
+    "mission_characterization_id": "MC-OP-003",
+    "classification_level": "unclassified",
+    "pipeline_execution_mode": "deterministic",
+    "metadata": {
+      "tags": ["mitre", "ttp", "reporting"],
+      "created_at": "2026-04-26T14:20:00Z",
+      "updated_at": "2026-04-26T16:00:00Z",
+      "created_by": "analyst-1"
+    },
+    "results_summary": "Identified 14 MITRE techniques. Coverage mapped and scorecard generated successfully.",
+    "pipeline_input": {
+      "initial_conditions_id": "IC-PROP-NET",
+      "initial_conditions_targets": ["n2"],
+      "initial_metadata": { "mission_phase": "pre-deployment", "system_profile": "tactical" }
+    },
+    "pipeline_nodes": [
+      { "node_id": "n2", "node_name": "Threat Gen", "node_type": "m2", "model_version": "1.0", "node_parameters": { "complexity_factor": 4 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n8", "node_name": "ATT&CK Mapper", "node_type": "m8", "model_version": "1.0", "node_parameters": { "Map_Depth": 1.0 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n9", "node_name": "Aggregator", "node_type": "m9", "model_version": "1.0", "node_parameters": { "Aggregation_Weight": 1.0 }, "node_execution_settings": {}, "node_output_configuration": {} }
+    ],
+    "pipeline_connections": [
+      { "connection_id": "c7", "source_node_id": "n2", "source_output": "out", "target_node_id": "n8", "target_input": "in" },
+      { "connection_id": "c8", "source_node_id": "n8", "source_output": "out", "target_node_id": "n9", "target_input": "in" }
+    ]
+  },
+  {
+    "pipeline_id": "PIPE-CKT-ALT-004",
+    "pipeline_description": "Generates baseline, applies modifications, and calculates hypothetical risk comparisons.",
+    "mission_characterization_id": "MC-OP-004",
+    "classification_level": "top-secret",
+    "pipeline_execution_mode": "probabilistic",
+    "metadata": {
+      "tags": ["ckt", "what-if", "architecture"],
+      "created_at": "2026-04-25T09:00:00Z",
+      "updated_at": "2026-04-25T09:00:00Z",
+      "created_by": "architect"
+    },
+    "results_summary": "Alternative CKT reduces hypothetical risk by 22% compared to baseline. Best scenario applied.",
+    "pipeline_input": {
+      "initial_conditions_id": "IC-VIZ-00",
+      "initial_conditions_targets": ["n13"],
+      "initial_metadata": { "mission_phase": "planning", "system_profile": "hq" }
+    },
+    "pipeline_nodes": [
+      { "node_id": "n13", "node_name": "CKT Baseline", "node_type": "m13", "model_version": "1.0", "node_parameters": { "version_tag": "1.0" }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n14", "node_name": "CKT Alternative", "node_type": "m14", "model_version": "1.0", "node_parameters": { "apply_strict_validation": true }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n10", "node_name": "Hypothetical Risk", "node_type": "m10", "model_version": "1.0", "node_parameters": { "projection_days": 30 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n18", "node_name": "Scenario Comparison", "node_type": "m18", "model_version": "1.0", "node_parameters": { "comparison_metric": "risk_delta" }, "node_execution_settings": {}, "node_output_configuration": {} }
+    ],
+    "pipeline_connections": [
+      { "connection_id": "c9", "source_node_id": "n13", "source_output": "out", "target_node_id": "n14", "target_input": "in" },
+      { "connection_id": "c10", "source_node_id": "n14", "source_output": "out", "target_node_id": "n10", "target_input": "in" },
+      { "connection_id": "c11", "source_node_id": "n10", "source_output": "out", "target_node_id": "n18", "target_input": "in" }
+    ]
+  },
+  {
+    "pipeline_id": "PIPE-ASSET-PRIO-005",
+    "pipeline_description": "Prioritizes assets based on CKT baseline and computes objective risk.",
+    "mission_characterization_id": "MC-OP-005",
+    "classification_level": "secret",
+    "pipeline_execution_mode": "deterministic",
+    "metadata": {
+      "tags": ["assets", "criticality", "baseline"],
+      "created_at": "2026-04-24T11:30:00Z",
+      "updated_at": "2026-04-24T12:00:00Z",
+      "created_by": "admin"
+    },
+    "results_summary": "Prioritized 5 core services. Mission degradation estimated at 5% for critical path.",
+    "pipeline_input": {
+      "initial_conditions_id": "IC-DEF-BASE",
+      "initial_conditions_targets": ["n13"],
+      "initial_metadata": { "mission_phase": "deployment", "system_profile": "soc" }
+    },
+    "pipeline_nodes": [
+      { "node_id": "n13", "node_name": "CKT Baseline", "node_type": "m13", "model_version": "1.0", "node_parameters": { "version_tag": "1.0" }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n11", "node_name": "Asset Prioritization", "node_type": "m11", "model_version": "1.0", "node_parameters": { "criticality_threshold": 0.8 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n3", "node_name": "Risk Calc", "node_type": "m3", "model_version": "1.0", "node_parameters": { "Priority": 0.1 }, "node_execution_settings": {}, "node_output_configuration": {} }
+    ],
+    "pipeline_connections": [
+      { "connection_id": "c12", "source_node_id": "n13", "source_output": "out", "target_node_id": "n11", "target_input": "in" },
+      { "connection_id": "c13", "source_node_id": "n11", "source_output": "out", "target_node_id": "n3", "target_input": "in" }
+    ]
+  },
+  {
+    "pipeline_id": "PIPE-EXEC-ORCH-006",
+    "pipeline_description": "Builds execution DAG, controls execution, and monitors pipeline state.",
+    "mission_characterization_id": "MC-OP-006",
+    "classification_level": "confidential",
+    "pipeline_execution_mode": "deterministic",
+    "metadata": {
+      "tags": ["orchestration", "dag", "monitor"],
+      "created_at": "2026-04-23T16:00:00Z",
+      "updated_at": "2026-04-23T18:00:00Z",
+      "created_by": "system"
+    },
+    "results_summary": "DAG built successfully. Execution traces show 100% completion with 0 errors.",
+    "pipeline_input": {
+      "initial_conditions_id": "IC-POST-01",
+      "initial_conditions_targets": ["n16"],
+      "initial_metadata": { "mission_phase": "post-mission", "system_profile": "lab" }
+    },
+    "pipeline_nodes": [
+      { "node_id": "n16", "node_name": "DAG Builder", "node_type": "m16", "model_version": "1.0", "node_parameters": { "allow_cycles": false }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n12", "node_name": "Execution Control", "node_type": "m12", "model_version": "1.0", "node_parameters": { "max_concurrent_nodes": 5 }, "node_execution_settings": {}, "node_output_configuration": {} },
+      { "node_id": "n17", "node_name": "State Monitor", "node_type": "m17", "model_version": "1.0", "node_parameters": { "poll_interval_ms": 1000 }, "node_execution_settings": {}, "node_output_configuration": {} }
+    ],
+    "pipeline_connections": [
+      { "connection_id": "c14", "source_node_id": "n16", "source_output": "out", "target_node_id": "n12", "target_input": "in" },
+      { "connection_id": "c15", "source_node_id": "n12", "source_output": "out", "target_node_id": "n17", "target_input": "in" }
+    ]
   }
 ]

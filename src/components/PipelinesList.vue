@@ -1,53 +1,84 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router'; 
 import Drag from './Drag.vue';
 import PipelineCard from './PipelineCard.vue';
 
 const router = useRouter(); 
 
-// 1. LEEMOS LA "BASE DE DATOS" FAKE DEL NAVEGADOR DE FORMA SEGURA
-let initialData: any[] = []; // Empezamos siempre con un array vacío por defecto
-
+// 1. CARGAMOS LOS CREADOS POR EL USUARIO (Caché local)
+let localPipelines: any[] = [];
 try {
-  const savedData = localStorage.getItem('pipelines_db');
+  const savedData = localStorage.getItem('pipelines_user_db'); // Usamos una key nueva para evitar conflictos
   if (savedData) {
-    initialData = JSON.parse(savedData);
-    // Verificamos que sea un array válido, si no, forzamos error para resetear
-    if (!Array.isArray(initialData)) throw new Error("Not an array"); 
+    localPipelines = JSON.parse(savedData);
   }
 } catch (error) {
-  console.warn("Datos corruptos en LocalStorage. Reseteando a lista vacía...", error);
-  localStorage.removeItem('pipelines_db'); // Limpiamos la basura
-  initialData = []; 
+  localPipelines = []; 
 }
 
-// 2. Convertimos la lista en reactiva
-const pipelinesList = ref(initialData);
+// 2. Variable reactiva general
+const pipelinesList = ref<any[]>(localPipelines);
+
+// 3. Función para guardar SOLO los locales
+const syncDatabase = () => {
+  // Filtramos para NO guardar en caché los que vienen del backend
+  const userPipes = pipelinesList.value.filter(p => !p.is_readonly);
+  localStorage.setItem('pipelines_user_db', JSON.stringify(userPipes));
+};
+
+// 4. Traemos los pipelines del backend
+const fetchPipelines = async () => {
+  try {
+    const response = await fetch('http://138.4.27.55:5667/pipelines/all'); 
+    if (response.ok) {
+      const data = await response.json();
+      const backendPipes = Array.isArray(data) ? data : Object.values(data);
+      
+      // Les ponemos la etiqueta secreta "is_readonly"
+      const protectedPipes = backendPipes.map(p => ({ ...p, is_readonly: true }));
+
+      // Juntamos los maestros con los tuyos locales
+      pipelinesList.value = [...protectedPipes, ...localPipelines];
+    }
+  } catch (error) {
+    console.error("Error cargando pipelines de backend:", error);
+  }
+};
+
+onMounted(() => {
+  fetchPipelines();
+});
 
 const showImportModal = ref(false);
 const searchQuery = ref('');
 const selectedPipelineId = ref<string | null>(null);
-
-// Estado para controlar el Toast (pop-up dinámico)
 const showToast = ref(false);
 const toastPipelineId = ref('');
 const toastAction = ref('');
 
-// Función de ayuda para sincronizar cambios con el navegador
-const syncDatabase = () => {
-  localStorage.setItem('pipelines_db', JSON.stringify(pipelinesList.value));
-};
-
-// Filtramos sobre la variable reactiva
 const filteredPipelines = computed(() => {
   if (!searchQuery.value) return pipelinesList.value;
+  
   const query = searchQuery.value.toLowerCase();
-  return pipelinesList.value.filter(pipeline => 
-    pipeline.pipeline_id.toLowerCase().includes(query) ||
-    pipeline.pipeline_description?.toLowerCase().includes(query)
-  );
+  
+  return pipelinesList.value.filter(pipeline => {
+    // Soportamos tanto el id nuevo (pipeline_id) como el viejo (name)
+    const id = pipeline.pipeline_id || pipeline.name || '';
+    const desc = pipeline.pipeline_description || '';
+    
+    return id.toLowerCase().includes(query) || desc.toLowerCase().includes(query);
+  });
 });
+
+// Computed para saber si el seleccionado es intocable
+const isSelectedReadonly = computed(() => {
+  if (!selectedPipelineId.value) return false;
+  const pipe = pipelinesList.value.find(p => p.pipeline_id === selectedPipelineId.value);
+  return pipe ? pipe.is_readonly : false;
+});
+
+// ... (Aquí siguen tus funciones toggleSelection, etc.)
 
 const toggleSelection = (id: string) => {
   if (selectedPipelineId.value === id) {
@@ -55,6 +86,12 @@ const toggleSelection = (id: string) => {
   } else {
     selectedPipelineId.value = id;
   }
+};
+
+// LÓGICA PARA DOBLE CLIC (Navegar al diseñador)
+const handleDoubleClick = (id: string) => {
+  // Nota: Si en tu router la ruta es distinta (ej. /design en lugar de /edit), cámbiala aquí
+  router.push(`/detailed/pipelines/${id}/edit`);
 };
 
 const handleImportClick = () => {
@@ -129,7 +166,7 @@ const handleDuplicate = () => {
 
 // LÓGICA PARA ELIMINAR
 const handleDelete = () => {
-  if (!selectedPipelineId.value) return;
+  if (!selectedPipelineId.value || isSelectedReadonly.value) return;
 
   const isConfirmed = confirm(`Are you sure you want to delete ${selectedPipelineId.value}?`);
   if (!isConfirmed) return;
@@ -215,29 +252,30 @@ const handleImportSuccess = () => {
         </div>
         
         <div class="action-buttons">
-          <button 
+          <!-- <button 
             class="btn-action" 
            :class="{ disabled: !selectedPipelineId }"
            @click="handleEditClick"
           >
             <img src="/actions/Edit.svg">Edit
-          </button>
+          </button> -->
           
           <button 
             class="btn-action" 
-            :class="{ disabled: !selectedPipelineId }"
+            :class="{ disabled: !selectedPipelineId || isSelectedReadonly }"
             @click="handleDelete"
+            :title="isSelectedReadonly ? 'Cannot delete core pipelines' : ''"
            >
             <img src="/actions/Delete.svg">Delete
           </button>
           
-          <button 
+          <!-- <button 
             class="btn-action" 
             :class="{ disabled: !selectedPipelineId }"
             @click="handleDuplicate"
           >
             <img src="/actions/Duplicate.svg">Duplicate
-          </button>
+          </button> -->
           
           <button 
             class="btn-action" 
@@ -272,6 +310,7 @@ const handleImportSuccess = () => {
         :pipeline="pipeline" 
         :is-selected="selectedPipelineId === pipeline.pipeline_id"
         @seleccionar="toggleSelection(pipeline.pipeline_id)"
+        @dblclick="handleDoubleClick(pipeline.pipeline_id)"
       />
     </div>
 

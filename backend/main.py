@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from datetime import datetime, timezone
 import json
 import requests
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -21,6 +22,7 @@ app.add_middleware(
 )
 
 MODELS_PATH = Path("/home/labadmin/ECYSAP-EYE/src/assets/models.json")
+PIPELINES_PATH = Path("/home/labadmin/ECYSAP-EYE/src/assets/pipelines.json")
 EXECUTIONS_DB = {}
 PIPELINES_DB = {}
 
@@ -28,6 +30,19 @@ PIPELINES_DB = {}
 def load_models():
     with open(MODELS_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
+    
+if PIPELINES_PATH.exists():
+    try:
+        with open(PIPELINES_PATH, "r", encoding="utf-8") as f:
+            pipelines_data = json.load(f)
+            for p in pipelines_data:
+                # Soporta tanto el esquema nuevo (pipeline_id) como el antiguo (name)
+                p_id = p.get("pipeline_id") or p.get("name") 
+                if p_id:
+                    PIPELINES_DB[p_id] = p
+        print(f"{len(PIPELINES_DB)} pipelines de ejemplo cargados desde {PIPELINES_PATH.name}")
+    except Exception as e:
+        print(f" Error cargando el archivo de pipelines: {e}")    
 
 
 def get_models_index():
@@ -205,10 +220,6 @@ def create_pipeline(payload: PipelineCreateRequest):
 # ---------------------------------------------------------
 # ENDPOINT QUE USARÁ AIRFLOW PARA LEER LOS PLANOS
 # ---------------------------------------------------------
-@app.get("/pipelines/all")
-def get_all_pipelines():
-    return PIPELINES_DB
-
 @app.get("/pipelines/all")
 def get_all_pipelines():
     return PIPELINES_DB
