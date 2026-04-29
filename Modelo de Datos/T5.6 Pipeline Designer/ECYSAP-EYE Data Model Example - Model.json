@@ -1,7 +1,7 @@
 {
   "id": "m3",
   "name": "Risk Assessment",
-  "desc": "Compute probability, impact, and mission degradation per mission objective.",
+  "description": "Compute probability, impact, and mission degradation per mission objective.",
   "version": "1.0.0",
   "compatible_input_models": [
     "threat_gen_id",
@@ -10,14 +10,6 @@
   "compatible_output_models": [
     "risk_mitigation_id",
     "mission_planning_id"
-  ],
-  "accepted_input_data_types": [
-    "object",
-    "number"
-  ],
-  "accepted_output_data_types": [
-    "object",
-    "string"
   ],
   "inputs": [
     {
@@ -66,3 +58,9 @@
     }
   ]
 }
+
+
+
+
+
+

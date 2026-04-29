@@ -3,6 +3,15 @@
   "title": "ModelDefinition",
   "description": "Simplified schema for a reusable analysis model in the ECYSAP-EYE simulation environment.",
   "type": "object",
+  "required": [
+    "id",
+    "name",
+    "description",
+    "compatible_input_models",
+    "compatible_output_models",
+    "inputs",
+    "outputs"
+  ],
   "properties": {
     "id": {
       "type": "string"
@@ -10,11 +19,12 @@
     "name": {
       "type": "string"
     },
-    "desc": {
+    "description": {
       "type": "string"
     },
     "version": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
     },
     "compatible_input_models": {
       "type": "array",
@@ -28,42 +38,66 @@
         "type": "string"
       }
     },
-    "accepted_input_data_types": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "accepted_output_data_types": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
     "inputs": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": ["id", "data_type", "data"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": ["string", "number", "object", "array", "boolean"]
+          },
+          "data": {}
+        }
       }
     },
     "outputs": {
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": ["id", "data_type", "data"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": ["string", "number", "object", "array", "boolean"]
+          },
+          "data": {}
+        }
       }
     },
     "parameters": {
       "type": "array",
-      "description": "List of parameters used by the model, with their values ## TO BE DEFINED",
+      "description": "List of parameters used by the model, with values",
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": ["name", "value"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {}
+        }
       }
     },
     "intermediate": {
       "type": "array",
-      "description": "List of intermediate variables used by the model ## TO BE DEFINED",
+      "description": "List of intermediate variables used by the model",
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": ["name", "value"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {}
+        }
       }
     }
   }

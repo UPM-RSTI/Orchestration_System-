@@ -7,7 +7,8 @@ const router = useRouter();
 const route = useRoute();
 
 // Simulamos que el usuario ha hecho cambios
-const isDirty = ref(false); 
+const isDirty = ref(false);
+const isReadonly = ref(false);
 
 // El nombre o ID actual de la pipeline
 const pipelineId = ref('PIPE-NEW-001');
@@ -239,35 +240,32 @@ const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Delete' || 
 // --- INICIALIZACIÓN ---
 const loadPipelineData = async (id: string) => {
   try {
-    // 1. Buscamos en el backend
     let backendPipes: any[] = [];
     try {
       const response = await fetch(`${BACKEND_URL}/pipelines/all`);
       if (response.ok) {
         const data = await response.json();
-        backendPipes = Array.isArray(data) ? data : Object.values(data);
+        const rawPipes = Array.isArray(data) ? data : Object.values(data);
+        // 👇 NUEVO: Les ponemos la etiqueta de solo lectura
+        backendPipes = rawPipes.map(p => ({ ...p, is_readonly: true })); 
       }
     } catch (e) {
       console.warn("No se pudo conectar al backend para leer pipelines.");
     }
 
-    // 2. Buscamos en la caché local del usuario
     let localPipes: any[] = [];
     const savedData = localStorage.getItem('pipelines_user_db');
     if (savedData) {
       localPipes = JSON.parse(savedData);
     }
 
-    // 3. Juntamos todo y buscamos el que coincida
     const allPipelines = [...backendPipes, ...localPipes];
     const existingPipeline = allPipelines.find((p: any) => p.pipeline_id === id || p.name === id);
 
     if (existingPipeline) {
       pipelineId.value = existingPipeline.pipeline_id || existingPipeline.name;
       pipelineStatus.value = existingPipeline.pipeline_status || 'planned';
-
-      // --- ARREGLO 1: REHIDRATAR LOS NODOS ---
-      // Fusionamos los datos de la instancia con los datos originales del modelo (sliders, config, etc)
+      isReadonly.value = existingPipeline.is_readonly === true;
       const rawNodes = existingPipeline.pipeline_nodes || existingPipeline.nodes || [];
       canvasNodes.value = rawNodes.map((node: any, index: number) => {
         const modelId = node.node_type || node.modelId || node.id;
@@ -379,6 +377,11 @@ const createExecutionInBackend = async () => {
 };
 
 const savePipeline = async (navigateBack = true) => {
+  if (isReadonly.value) {
+    isDirty.value = false;
+    if (navigateBack) router.push('/');
+    return;
+  }
   try {
     const validationResult = await validatePipelineWithBackend();
 
@@ -568,7 +571,7 @@ const handleOverview = () => {
       
       <div class="pipeline-actions">
         <button class="btn-outline-teal" @click="handleBackOrCancel"><img src="/actions/Close.svg"> Cancel</button>
-        <button class="btn-primary" @click="savePipeline(false)"><img src="/actions/Save.svg"> Save Changes</button>
+        <button class="btn-primary" :class="{ 'disabled': isReadonly }" @click="savePipeline(false)"><img src="/actions/Save.svg"> Save Changes</button>
         <button class="btn-outline-teal" @click="exportPipeline"><img src="/actions/Export.svg"> Export</button>
         <button class="btn-outline-teal" @click="runPipeline"><img src="/actions/Play.svg"> Run</button>
       </div>
