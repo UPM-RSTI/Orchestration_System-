@@ -35,14 +35,31 @@ const fetchPipelines = async () => {
       const data = await response.json();
       const backendPipes = Array.isArray(data) ? data : Object.values(data);
       
-      // Les ponemos la etiqueta secreta "is_readonly"
+      // 1. Marcamos los del backend como readonly
       const protectedPipes = backendPipes.map(p => ({ ...p, is_readonly: true }));
 
-      // Juntamos los maestros con los tuyos locales
-      pipelinesList.value = [...protectedPipes, ...localPipelines];
+      // 2. Cargamos los del usuario (local)
+      let localPipes: any[] = [];
+      const savedData = localStorage.getItem('pipelines_user_db');
+      if (savedData) {
+        localPipes = JSON.parse(savedData);
+      }
+
+      // 3. FILTRO DE SEGURIDAD: 
+      // Eliminamos de la lista local cualquier pipeline que tenga el mismo ID que uno del backend
+      // Esto evita que aparezcan duplicados si algo se guardó mal antes.
+      const cleanLocalPipes = localPipes.filter(lp => 
+        !protectedPipes.some(bp => bp.pipeline_id === lp.pipeline_id)
+      );
+
+      // 4. CONSTRUIMOS LA LISTA FINAL: Siempre primero los maestros, luego los de usuario
+      pipelinesList.value = [...protectedPipes, ...cleanLocalPipes];
+      
+      // Actualizamos el storage local para que esté limpio de duplicados
+      localStorage.setItem('pipelines_user_db', JSON.stringify(cleanLocalPipes));
     }
   } catch (error) {
-    console.error("Error cargando pipelines de backend:", error);
+    console.error("Error cargando pipelines:", error);
   }
 };
 
