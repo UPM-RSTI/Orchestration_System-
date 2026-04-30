@@ -33,36 +33,38 @@ const fetchPipelines = async () => {
     const response = await fetch('http://138.4.27.55:5667/pipelines/all'); 
     if (response.ok) {
       const data = await response.json();
-      const backendPipes = Array.isArray(data) ? data : Object.values(data);
       
-      // 1. Marcamos los del backend como readonly
-      const protectedPipes = backendPipes.map(p => ({ ...p, is_readonly: true }));
+      // 1. Normalizamos los datos que vienen del backend rescatando sus IDs
+      let rawBackendPipes: any[] = [];
+      if (Array.isArray(data)) {
+        rawBackendPipes = data;
+      } else {
+        rawBackendPipes = Object.entries(data).map(([key, value]: [string, any]) => ({
+          ...value,
+          pipeline_id: value.pipeline_id || value.name || key
+        }));
+      }
 
-      // 2. Cargamos los del usuario (local)
+      // 2. EL FILTRO INTELIGENTE: Nos quedamos SOLO con los "Maestros" del backend.
+      // Si el pipeline no tiene descripción, es un borrador del usuario y lo ignoramos.
+      const masterPipes = rawBackendPipes
+        .filter(p => p.pipeline_description)
+        .map(p => ({ ...p, is_readonly: true }));
+
+      // 3. Cargamos los del usuario (local)
       let localPipes: any[] = [];
       const savedData = localStorage.getItem('pipelines_user_db');
       if (savedData) {
         localPipes = JSON.parse(savedData);
       }
 
-      // 3. FILTRO DE SEGURIDAD: 
-      // Eliminamos de la lista local cualquier pipeline que tenga el mismo ID que uno del backend
-      // Esto evita que aparezcan duplicados si algo se guardó mal antes.
-      const cleanLocalPipes = localPipes.filter(lp => 
-        !protectedPipes.some(bp => bp.pipeline_id === lp.pipeline_id)
-      );
-
-      // 4. CONSTRUIMOS LA LISTA FINAL: Siempre primero los maestros, luego los de usuario
-      pipelinesList.value = [...protectedPipes, ...cleanLocalPipes];
-      
-      // Actualizamos el storage local para que esté limpio de duplicados
-      localStorage.setItem('pipelines_user_db', JSON.stringify(cleanLocalPipes));
+      // 4. Juntamos Maestros + Locales (¡Adiós duplicados y tarjetas en blanco!)
+      pipelinesList.value = [...masterPipes, ...localPipes];
     }
   } catch (error) {
-    console.error("Error cargando pipelines:", error);
+    console.error("Error cargando pipelines de backend:", error);
   }
 };
-
 onMounted(() => {
   fetchPipelines();
 });

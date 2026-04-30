@@ -9,32 +9,81 @@ const simulationId = route.params.id as string;
 const simulation = ref<any>(null);
 const pipeline = ref<any>(null);
 
-////////////////////////////////////////////////////////////////////////////////
 const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
 const executionData = ref<any>(null);
-////////////////////////////////////////////////////////////////////////////////
 
 // Reloj interno para animar el progreso
 const currentTime = ref(Date.now());
 let timer: any = null;
 
-////////////////////////////////////////////////////////////////////////////////
 const loadExecutionData = async (executionId: string) => {
   try {
     const response = await fetch(`${BACKEND_URL}/executions/${executionId}`);
-
-    if (!response.ok) {
-      throw new Error(`Error loading execution: ${response.status}`);
-    }
-
+    if (!response.ok) throw new Error(`Error loading execution: ${response.status}`);
     executionData.value = await response.json();
   } catch (error) {
     console.error('Error loading execution data from backend:', error);
   }
 };
-////////////////////////////////////////////////////////////////////////////////
 
-onMounted(() => {
+// --- NUEVO: Función para descargar el diseño del Pipeline ---
+// --- Función a prueba de bombas para descargar el diseño del Pipeline ---
+const loadPipelineData = async (pId: string) => {
+  try {
+    let backendPipes: any[] = [];
+    try {
+      const res = await fetch(`${BACKEND_URL}/pipelines/all`);
+      if (res.ok) {
+        const data = await res.json();
+        
+        // EL ARREGLO MAESTRO: Si es un diccionario, rescatamos la "llave" y la metemos como ID
+        if (Array.isArray(data)) {
+          backendPipes = data;
+        } else {
+          backendPipes = Object.entries(data).map(([key, value]: [string, any]) => {
+            return {
+              ...value,
+              // Si no tiene id propio, le asignamos la llave del diccionario
+              pipeline_id: value.pipeline_id || value.name || key 
+            };
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("No se pudo conectar al backend para leer pipelines.");
+    }
+
+    let localPipes: any[] = [];
+    try {
+      const db1 = JSON.parse(localStorage.getItem('pipelines_user_db') || '[]');
+      const db2 = JSON.parse(localStorage.getItem('pipelines_db') || '[]');
+      localPipes = [...db1, ...db2]; // Juntamos todo
+    } catch(e) {}
+
+    // Juntamos locales y backend
+    const allPipelines = [...localPipes, ...backendPipes];
+    
+    // Ahora sí encontrará la llave porque la hemos rescatado
+    pipeline.value = allPipelines.find(p => 
+      p && ((p.pipeline_id === pId) || (p.name === pId))
+    ) || null;
+
+    console.log("🕵️ Pipeline ID buscado:", pId);
+    console.log("🕵️ Pipeline encontrado:", pipeline.value);
+
+  } catch (error) {
+    console.error("Error cargando la definición del pipeline:", error);
+  }
+};
+
+// CAMBIO 2: Añade esta variable computed para normalizar las listas
+const actualPipelineNodes = computed(() => {
+  if (!pipeline.value) return [];
+  // Soporta tanto la versión rica (pipeline_nodes) como la del backend (nodes)
+  return pipeline.value.pipeline_nodes || pipeline.value.nodes || [];
+});
+
+onMounted(async () => {
   // 1. Cargar la simulación actual
   const savedSims = localStorage.getItem('simulations_db');
   if (savedSims) {
@@ -42,22 +91,18 @@ onMounted(() => {
     simulation.value = sims.find((s: any) => s.simulation_id === simulationId) || null;
   }
 
-////////////////////////////////////////////////////////////////////////////////
+  // 2. Cargar la ejecución del backend
   if (simulation.value?.execution_id) {
-    loadExecutionData(simulation.value.execution_id);
-  }
-///////////////////////////////////////////////////////////////////////////////
-
-  // 2. Cargar el pipeline asociado
-  if (simulation.value && simulation.value.pipeline_id) {
-    const savedPipes = localStorage.getItem('pipelines_db');
-    if (savedPipes) {
-      const pipes = JSON.parse(savedPipes);
-      pipeline.value = pipes.find((p: any) => p.pipeline_id === simulation.value.pipeline_id) || null;
-    }
+    await loadExecutionData(simulation.value.execution_id);
   }
 
-  // 3. Arrancar el reloj visual (se actualiza cada segundo)
+  // 3. Cargar el diseño del pipeline (Backend + Caché Local)
+  const pId = simulation.value?.pipeline_id || simulation.value?.pipeline_name;
+  if (pId) {
+    await loadPipelineData(pId);
+  }
+
+  // 4. Arrancar el reloj visual
   timer = setInterval(() => {
     currentTime.value = Date.now();
   }, 1000);
@@ -121,54 +166,44 @@ const handleDelete = () => {
   }
 };
 
-// --- CÁLCULO DE PROGRESO DE LOS NODOS (60 Segundos) ---
-const activeSteps = computed(() => {
-  if (!simulation.value || !pipeline.value?.pipeline_nodes) return 0;
-  const total = pipeline.value.pipeline_nodes.length;
-
-  // Si ya terminó, todos están en verde
-  if (simulation.value.status === 'Finished') return total;
-  
-  // Si está en error o abortado, lo dejamos congelado en el primer nodo
-  if (['Error', 'Aborted'].includes(simulation.value.status)) return 1;
-
-  // Si está pausado, simulamos que se quedó a medias
-  if (simulation.value.status === 'Paused') return Math.max(1, Math.floor(total / 2));
-
-  // Si está corriendo, calculamos el porcentaje sobre 60.000 ms (1 minuto)
-  const start = new Date(simulation.value.metadata?.updated_at || simulation.value.metadata?.created_at).getTime();
-  const elapsed = currentTime.value - start;
-  const progress = Math.min(1, Math.max(0, elapsed / 60000));
-
-  // Devolvemos cuántos nodos deberían estar activos (al menos 1)
-  return Math.min(total, Math.floor(progress * total) + 1);
-});
-
-////////////////////////////////////////////////////////////////////////////////
+// --- MAPEO DE ESTADOS DE NODO (Airflow -> Vue) ---
 const executionStepStatusMap = computed(() => {
   const statusMap: Record<string, string> = {};
-
   if (!executionData.value?.steps) return statusMap;
 
   executionData.value.steps.forEach((step: any) => {
-    statusMap[step.modelId] = step.status;
+    // Guardamos tanto por ID de instancia como por tipo de modelo para que no falle
+    if (step.id) statusMap[step.id] = step.status;
+    if (step.modelId) statusMap[step.modelId] = step.status;
   });
 
   return statusMap;
 });
 
-const getNodeStatusClass = (modelId: string) => {
-  const status = executionStepStatusMap.value[modelId];
+const getNodeStatusClass = (node: any) => {
+  // 1. Escudo protector: Si el nodo no existe aún, no hacemos nada
+  if (!node) return '';
 
-  if (status === 'success') return 'success';
-  if (status === 'running') return 'running';
-  if (status === 'failed') return 'failed';
-  if (status === 'queued') return 'queued';
+  // 2. Buscamos el ID del nodo en las posibles variables
+  const idToMatch = node.instanceId || node.node_id || node.id;
+  const typeToMatch = node.node_type || node.modelId;
+  
+  // 3. Buscamos su estado en el mapa de ejecución
+  let status = executionStepStatusMap.value[idToMatch] || executionStepStatusMap.value[typeToMatch];
+
+  // 4. Si Airflow/Backend aún no ha mandado el estado, lo dejamos en blanco
+  if (!status) return '';
+
+  // 5. Normalizamos a minúsculas para evitar errores ('Running' vs 'running')
+  const s = status.toLowerCase();
+  
+  if (s === 'success' || s === 'finished') return 'success';
+  if (s === 'running') return 'running';
+  if (s === 'failed' || s === 'error') return 'failed';
+  if (s === 'queued') return 'queued';
 
   return '';
 };
-////////////////////////////////////////////////////////////////////////////////
-
 
 // --- CONTROLES DEL CANVAS ---
 const showSearch = ref(false);
@@ -182,12 +217,15 @@ const toggleFullscreen = () => { console.log('Toggle fullscreen'); };
 // --- EXTRACCIÓN DE DATOS DEL JSON ---
 const aggregatedData = computed(() => {
   const data = { inputs: [] as string[], outputs: [] as string[], params: [] as string[] };
-  if (!pipeline.value || !pipeline.value.pipeline_nodes) return data;
+  // Usamos actualPipelineNodes en lugar de pipeline.value.pipeline_nodes
+  if (actualPipelineNodes.value.length === 0) return data;
 
-  pipeline.value.pipeline_nodes.forEach((node: any) => {
+  actualPipelineNodes.value.forEach((node: any) => {
     if (node.inputs) data.inputs.push(...node.inputs);
     if (node.outputs) data.outputs.push(...node.outputs);
-    if (node.parameters) data.params.push(...Object.keys(node.parameters));
+    if (node.parameters || node.node_parameters) {
+      data.params.push(...Object.keys(node.parameters || node.node_parameters));
+    }
   });
 
   data.inputs = data.inputs.filter((item, index) => data.inputs.indexOf(item) === index);
@@ -269,20 +307,14 @@ const aggregatedData = computed(() => {
             <button @click="toggleFullscreen">⛶</button>
           </div>
 
-          <div class="mock-canvas" v-if="pipeline && pipeline.pipeline_nodes">
+          <div class="mock-canvas" v-if="actualPipelineNodes.length > 0">
             <div class="node-circle start"></div>
             
-            <template v-for="(node, index) in pipeline.pipeline_nodes" :key="node.instanceId || index">
+            <template v-for="(node, index) in actualPipelineNodes" :key="node.instanceId || node.id || index">
               <div class="line"></div>
-              <!-- 
-              <div class="node-box" :class="{ active: index < activeSteps }">
-                {{ node.name || node.node_name }}
+              <div class="node-box" :class="getNodeStatusClass(node)">
+                {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
               </div>
-            -->
-            <div class="node-box" :class="getNodeStatusClass(node.id)">
-              {{ node.name || node.node_name }}
-              </div>
-
             </template>
           </div>
           
@@ -294,26 +326,15 @@ const aggregatedData = computed(() => {
         <div class="bottom-row">
           <div class="panel steps-panel">
             <h3>Simulation Steps</h3>
-            <div class="steps-list" v-if="pipeline && pipeline.pipeline_nodes">
-              <!-- 
+            <div class="steps-list" v-if="actualPipelineNodes.length > 0">
               <span 
-                v-for="(node, index) in pipeline.pipeline_nodes" 
-                :key="'step-' + (node.instanceId || index)" 
+                v-for="(node, index) in actualPipelineNodes" 
+                :key="'step-' + (node.instanceId || node.id || index)" 
                 class="step-badge"
-                :class="{ active: index < activeSteps }"
+                :class="getNodeStatusClass(node)"
               >
-                {{ node.name || node.node_name }}
-              </span>
-            -->
-              <span 
-                v-for="(node, index) in pipeline.pipeline_nodes" 
-                :key="'step-' + (node.instanceId || index)" 
-                class="step-badge"
-                :class="getNodeStatusClass(node.id)"
-              >
-                {{ node.name || node.node_name }}
+                {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
               </span> 
-              
             </div>
           </div>
 
@@ -347,13 +368,8 @@ const aggregatedData = computed(() => {
         <div class="data-group">
           <label>Execution Status</label>
           <div>
-            <!-- <span class="status-badge" :class="simulation?.status?.toLowerCase() || 'paused'">
-              {{ simulation?.status || 'Paused' }}
-               -->
-
             <span class="status-badge" :class="executionData?.status?.toLowerCase() || simulation?.status?.toLowerCase() || 'paused'">
                  {{ executionData?.status || simulation?.status || 'Paused' }}
-
             </span>
           </div>
         </div>
