@@ -12,9 +12,15 @@ const pipeline = ref<any>(null);
 const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
 const executionData = ref<any>(null);
 
+// Mario 4/5/26
+const selectedTaskId = ref<string | null>(null);
+const executionLogs = ref<any[]>([]);
+const logsLoading = ref(false);
+
 // Reloj interno para animar el progreso
 const currentTime = ref(Date.now());
 let timer: any = null;
+let executionPoller: any = null;
 
 const loadExecutionData = async (executionId: string) => {
   try {
@@ -24,6 +30,40 @@ const loadExecutionData = async (executionId: string) => {
   } catch (error) {
     console.error('Error loading execution data from backend:', error);
   }
+};
+
+
+const loadTaskLogs = async (executionId: string, taskId: string) => {
+  try {
+    logsLoading.value = true;
+
+    const response = await fetch(`${BACKEND_URL}/executions/${executionId}/logs/${taskId}`);
+    if (!response.ok) throw new Error(`Error loading logs: ${response.status}`);
+
+    const data = await response.json();
+    executionLogs.value = data.log_lines || [];
+  } catch (error) {
+    console.error('Error loading execution logs from backend:', error);
+    executionLogs.value = [];
+  } finally {
+    logsLoading.value = false;
+  }
+};
+
+
+const buildExpectedTaskId = (node: any) => {
+  const modelPart = node.node_type || node.modelId || node.id;
+  const nodePart = node.node_id || node.instanceId || node.id;
+  return `ejecutar_${modelPart}_${nodePart}`;
+};
+
+const selectNodeAndLoadLogs = async (node: any) => {
+  if (!simulation.value?.execution_id) return;
+
+  const taskId = buildExpectedTaskId(node);
+  selectedTaskId.value = taskId;
+
+  await loadTaskLogs(simulation.value.execution_id, taskId);
 };
 
 // --- NUEVO: Función para descargar el diseño del Pipeline ---
@@ -94,12 +134,19 @@ onMounted(async () => {
   // 2. Cargar la ejecución del backend
   if (simulation.value?.execution_id) {
     await loadExecutionData(simulation.value.execution_id);
+    executionPoller = setInterval(async () => {
+      await loadExecutionData(simulation.value.execution_id);
+    }, 3000);
   }
 
   // 3. Cargar el diseño del pipeline (Backend + Caché Local)
   const pId = simulation.value?.pipeline_id || simulation.value?.pipeline_name;
   if (pId) {
     await loadPipelineData(pId);
+  }
+
+  if (simulation.value?.execution_id && actualPipelineNodes.value.length > 0) {
+    await selectNodeAndLoadLogs(actualPipelineNodes.value[0]);
   }
 
   // 4. Arrancar el reloj visual
@@ -110,6 +157,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (timer) clearInterval(timer);
+  if (executionPoller) clearInterval(executionPoller);
 });
 
 const goToDesign = () => {
@@ -129,11 +177,24 @@ const syncDatabase = () => {
 };
 
 // --- LÓGICA DE ESTADOS Y BOTONES ---
-const canPlay = computed(() => simulation.value?.status === 'Paused');
+/*const canPlay = computed(() => simulation.value?.status === 'Paused');
 const canPause = computed(() => simulation.value?.status === 'Running');
 const canStop = computed(() => ['Running', 'Paused'].includes(simulation.value?.status));
 const canRestart = computed(() => ['Finished', 'Aborted', 'Error'].includes(simulation.value?.status));
 const canDelete = computed(() => ['Finished', 'Aborted', 'Error'].includes(simulation.value?.status));
+*/
+
+const currentExecutionStatus = computed(() => {
+  return (executionData.value?.status || simulation.value?.status || '').toLowerCase();
+});
+
+const canPlay = computed(() => currentExecutionStatus.value === 'paused');
+const canPause = computed(() => currentExecutionStatus.value === 'running');
+const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
+const canRestart = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
+const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
+
+
 
 const handlePlay = () => { 
   if (canPlay.value) { 
@@ -167,7 +228,7 @@ const handleDelete = () => {
 };
 
 // --- MAPEO DE ESTADOS DE NODO (Airflow -> Vue) ---
-const executionStepStatusMap = computed(() => {
+/* const executionStepStatusMap = computed(() => {
   const statusMap: Record<string, string> = {};
   if (!executionData.value?.steps) return statusMap;
 
@@ -179,8 +240,20 @@ const executionStepStatusMap = computed(() => {
 
   return statusMap;
 });
+*/
+const executionStepStatusMap = computed(() => {
+  const statusMap: Record<string, string> = {};
+  if (!executionData.value?.steps) return statusMap;
 
-const getNodeStatusClass = (node: any) => {
+  executionData.value.steps.forEach((step: any) => {
+    if (step.task_id) statusMap[step.task_id] = step.state;
+  });
+
+  return statusMap;
+});
+
+
+/*const getNodeStatusClass = (node: any) => {
   // 1. Escudo protector: Si el nodo no existe aún, no hacemos nada
   if (!node) return '';
 
@@ -197,6 +270,25 @@ const getNodeStatusClass = (node: any) => {
   // 5. Normalizamos a minúsculas para evitar errores ('Running' vs 'running')
   const s = status.toLowerCase();
   
+  if (s === 'success' || s === 'finished') return 'success';
+  if (s === 'running') return 'running';
+  if (s === 'failed' || s === 'error') return 'failed';
+  if (s === 'queued') return 'queued';
+
+  return '';
+};
+*/
+
+const getNodeStatusClass = (node: any) => {
+  if (!node) return '';
+
+  const expectedTaskId = buildExpectedTaskId(node);
+  const status = executionStepStatusMap.value[expectedTaskId];
+
+  if (!status) return '';
+
+  const s = status.toLowerCase();
+
   if (s === 'success' || s === 'finished') return 'success';
   if (s === 'running') return 'running';
   if (s === 'failed' || s === 'error') return 'failed';
@@ -312,9 +404,18 @@ const aggregatedData = computed(() => {
             
             <template v-for="(node, index) in actualPipelineNodes" :key="node.instanceId || node.id || index">
               <div class="line"></div>
-              <div class="node-box" :class="getNodeStatusClass(node)">
+              <!-- <div class="node-box" :class="getNodeStatusClass(node)">
                 {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
               </div>
+              -->
+              <div 
+              class="node-box" 
+              :class="[getNodeStatusClass(node), { 'selected-node': selectedTaskId === buildExpectedTaskId(node) }]"
+              @click="selectNodeAndLoadLogs(node)"
+              >
+              {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
+              </div>
+              
             </template>
           </div>
           
@@ -331,7 +432,8 @@ const aggregatedData = computed(() => {
                 v-for="(node, index) in actualPipelineNodes" 
                 :key="'step-' + (node.instanceId || node.id || index)" 
                 class="step-badge"
-                :class="getNodeStatusClass(node)"
+                :class="[getNodeStatusClass(node), { 'selected-node': selectedTaskId === buildExpectedTaskId(node) }]"
+                @click="selectNodeAndLoadLogs(node)"
               >
                 {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
               </span> 
@@ -433,6 +535,7 @@ const aggregatedData = computed(() => {
 
         <div class="data-group logs-group">
           <label>Execution Logs</label>
+          <!-- 
           <div class="logs-container">
             <div>2025-11-20T11:33:03+00:00 node-3 kubelet[1284]: INFO Starting container runtime sync loop</div>
             <div>2025-11-20T11:33:03+00:00 node-3 kubelet[1284]: INFO Pulling image "app-lore:1.2.3"</div>
@@ -444,6 +547,22 @@ const aggregatedData = computed(() => {
             <div>2025-11-20T11:33:07+00:00 app-lore[1]: INFO Connecting to db db-lore-0.lore-space.svc.cluster.local</div>
             <div>2025-11-20T11:33:07+00:00 app-lore[1]: INFO Database connection established in 142ms</div>
           </div>
+          -->
+
+          <div class="logs-container">
+            <div v-if="logsLoading">Loading logs...</div>
+            <template v-else-if="executionLogs.length > 0">
+              <div v-for="(line, index) in executionLogs" :key="index">
+                <template v-if="typeof line === 'string'">
+                  {{ line }}
+                </template>
+                <template v-else>
+                  {{ line.timestamp ? line.timestamp + ' ' : '' }}{{ line.event || JSON.stringify(line) }}
+                </template>
+              </div>
+            </template>
+            <div v-else>No logs available for this task.</div>
+            </div>
         </div>
 
       </div>

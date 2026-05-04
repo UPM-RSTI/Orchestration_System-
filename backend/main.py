@@ -252,6 +252,9 @@ def get_all_pipelines():
 #         **execution
 #     }
 
+# ---------------------------------------------------------
+# ENDPOINT QUE USARÁ AIRFLOW PARA EJECUTAR PIPELINES
+# ---------------------------------------------------------
 @app.post("/executions")
 def create_execution(payload: ExecutionCreateRequest):
     execution_id = str(uuid4())
@@ -260,6 +263,7 @@ def create_execution(payload: ExecutionCreateRequest):
     dag_id = payload.pipelineName 
     
     base_url = "http://138.4.21.13:18080"
+    dag_run_id = None
     
     try:
         # 1. Pedir permiso a Airflow (Obtener JWT Token)
@@ -277,9 +281,16 @@ def create_execution(payload: ExecutionCreateRequest):
             "conf": {"execution_id": execution_id}
         }
         
-        response = requests.post(f"{base_url}/api/v2/dags/{dag_id}/dagRuns", json=airflow_data, headers=headers)
-        response.raise_for_status() 
+        response = requests.post(
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns",
+            json=airflow_data,
+            headers=headers
+        )
+        response.raise_for_status()
+        airflow_run = response.json()
+        dag_run_id = airflow_run.get("dag_run_id")
         print(f"✅ ¡Ejecución '{execution_id}' lanzada con éxito en el DAG {dag_id}!")
+        print(f"✅ dag_run_id de Airflow: {dag_run_id}")
         
     except requests.exceptions.RequestException as e:
         print(f"⚠️ Aviso: Fallo de conexión con Airflow al disparar: {e}")
@@ -290,7 +301,9 @@ def create_execution(payload: ExecutionCreateRequest):
     execution = {
         "execution_id": execution_id,
         "pipeline_name": payload.pipelineName,
-        "status": "Running",
+        "dag_id": dag_id,
+        "dag_run_id": dag_run_id,
+        "status": "Running" if dag_run_id else "Error",
         "progress_pct": 0,
         "steps": [
             {
@@ -311,6 +324,40 @@ def create_execution(payload: ExecutionCreateRequest):
         **execution
     }
 
+# ---------------------------------------------------------
+# ENDPOINT ANTIGUO PARA CONSULTAR UNA EJECUCIÓN
+# ---------------------------------------------------------
+# Este endpoint devolvía únicamente la información guardada
+# en memoria dentro de EXECUTIONS_DB.
+# Ya no es suficiente porque:
+# - no consulta el estado real en Airflow
+# - no calcula el progreso real
+# - no devuelve el estado real de las tasks
+# Lo dejamos comentado como referencia histórica.
+#
+# @app.get("/executions/{execution_id}")
+# def get_execution(execution_id: str):
+#     execution = EXECUTIONS_DB.get(execution_id)
+#
+#     if not execution:
+#         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
+#
+#     return execution
+
+
+# ---------------------------------------------------------
+# ENDPOINT PARA CONSULTAR EL ESTADO REAL DE UNA EJECUCIÓN
+# ---------------------------------------------------------
+# Este endpoint:
+# 1. Busca la ejecución interna por execution_id
+# 2. Recupera su dag_id y dag_run_id
+# 3. Consulta en Airflow el estado real del Dag Run
+# 4. Consulta las task instances reales
+# 5. Calcula un progreso real en función de las tasks completadas
+# Esto servirá para:
+# - mostrar el estado real en el Executor
+# - mostrar un progress_pct real
+# - preparar el coloreado de cajas con datos reales
 @app.get("/executions/{execution_id}")
 def get_execution(execution_id: str):
     execution = EXECUTIONS_DB.get(execution_id)
@@ -318,4 +365,204 @@ def get_execution(execution_id: str):
     if not execution:
         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
 
-    return execution
+    dag_id = execution.get("dag_id")
+    dag_run_id = execution.get("dag_run_id")
+
+    if not dag_id or not dag_run_id:
+        return execution
+
+    base_url = "http://138.4.21.13:18080"
+
+    try:
+        # 1. Obtener token JWT de Airflow
+        token_res = requests.post(
+            f"{base_url}/auth/token",
+            json={"username": "airflow", "password": "airflow"}
+        )
+        token_res.raise_for_status()
+        jwt_token = token_res.json().get("token") or token_res.json().get("access_token")
+
+        headers = {
+            "Authorization": f"Bearer {jwt_token}",
+            "Content-Type": "application/json"
+        }
+
+        # 2. Consultar el estado del Dag Run
+        run_response = requests.get(
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}",
+            headers=headers
+        )
+        run_response.raise_for_status()
+        airflow_run = run_response.json()
+
+        # 3. Consultar las task instances reales
+        tasks_response = requests.get(
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances",
+            headers=headers
+        )
+        tasks_response.raise_for_status()
+        airflow_tasks = tasks_response.json()
+        tasks = airflow_tasks.get("task_instances", []) if isinstance(airflow_tasks, dict) else airflow_tasks
+
+        # 4. Calcular progreso real
+        total_tasks = len(tasks)
+        finished_tasks = sum(1 for t in tasks if t.get("state") == "success")
+        progress_pct = round((finished_tasks / total_tasks) * 100, 2) if total_tasks > 0 else 0
+
+        # 5. Actualizar la ejecución interna con datos reales
+        execution["status"] = airflow_run.get("state", execution.get("status"))
+        execution["progress_pct"] = progress_pct
+        execution["steps"] = [
+            {
+                "task_id": t.get("task_id"),
+                "state": t.get("state")
+            }
+            for t in tasks
+        ]
+
+        return execution
+
+    except requests.exceptions.RequestException as e:
+        print(f"⚠️ Error consultando estado real en Airflow: {e}")
+        if hasattr(e, "response") and e.response is not None:
+            print("Detalle del error:", e.response.text)
+        return execution
+
+
+# ---------------------------------------------------------
+# ENDPOINT PARA CONSULTAR LAS TASKS REALES DE UNA EJECUCIÓN
+# ---------------------------------------------------------
+# Este endpoint:
+# 1. Busca en la memoria de FastAPI la ejecución interna por execution_id
+# 2. Recupera su dag_id y dag_run_id reales de Airflow
+# 3. Pide a Airflow las task instances de ese Dag Run
+# 4. Devuelve al frontend el estado real de cada task
+# Esto servirá para:
+# - colorear cajas en el Executor
+# - mostrar progreso real
+# - preparar el acceso a logs por task_id
+@app.get("/executions/{execution_id}/tasks")
+def get_execution_tasks(execution_id: str):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
+
+    dag_id = execution.get("dag_id")
+    dag_run_id = execution.get("dag_run_id")
+
+    if not dag_id or not dag_run_id:
+        raise HTTPException(status_code=400, detail="Execution is not linked to a valid Airflow Dag Run")
+
+    base_url = "http://138.4.21.13:18080"
+
+    try:
+        token_res = requests.post(
+            f"{base_url}/auth/token",
+            json={"username": "airflow", "password": "airflow"}
+        )
+        token_res.raise_for_status()
+        jwt_token = token_res.json().get("token") or token_res.json().get("access_token")
+
+        headers = {
+            "Authorization": f"Bearer {jwt_token}",
+            "Content-Type": "application/json"
+        }
+
+        response = requests.get(
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances",
+            headers=headers
+        )
+        response.raise_for_status()
+
+        airflow_tasks = response.json()
+        tasks = airflow_tasks.get("task_instances", []) if isinstance(airflow_tasks, dict) else airflow_tasks
+        return {
+            "execution_id": execution_id,
+            "dag_id": dag_id,
+            "dag_run_id": dag_run_id,
+            "tasks": tasks
+        }
+
+    except requests.exceptions.RequestException as e:
+        print(f"⚠️ Error consultando tasks en Airflow: {e}")
+        if hasattr(e, 'response') and e.response is not None:
+            print("Detalle del error:", e.response.text)
+        raise HTTPException(status_code=502, detail="Could not retrieve task instances from Airflow")
+
+
+# ---------------------------------------------------------
+# ENDPOINT PARA CONSULTAR LOS LOGS REALES DE UNA TASK
+# ---------------------------------------------------------
+# Este endpoint:
+# 1. Busca la ejecución interna por execution_id
+# 2. Recupera su dag_id y dag_run_id
+# 3. Consulta en Airflow los logs reales de una task concreta
+# 4. Devuelve una lista simple de líneas/eventos al frontend
+# Esto servirá para:
+# - dejar de mockear el panel de logs
+# - mostrar trazas reales por nodo/tarea
+@app.get("/executions/{execution_id}/logs/{task_id}")
+def get_execution_task_logs(execution_id: str, task_id: str):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
+
+    dag_id = execution.get("dag_id")
+    dag_run_id = execution.get("dag_run_id")
+
+    if not dag_id or not dag_run_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Execution is not linked to a valid Airflow Dag Run"
+        )
+
+    base_url = "http://138.4.21.13:18080"
+
+    try:
+        # 1. Obtener token JWT
+        token_res = requests.post(
+            f"{base_url}/auth/token",
+            json={"username": "airflow", "password": "airflow"}
+        )
+        token_res.raise_for_status()
+        jwt_token = token_res.json().get("token") or token_res.json().get("access_token")
+
+        headers = {
+            "Authorization": f"Bearer {jwt_token}",
+            "Content-Type": "application/json"
+        }
+
+        # 2. Pedir logs de la task concreta
+        response = requests.get(
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/1",
+            headers=headers
+        )
+        response.raise_for_status()
+
+        # 3. Normalizar la respuesta para el frontend
+        content_type = response.headers.get("content-type", "")
+
+        if "application/json" in content_type:
+            log_data = response.json()
+            log_lines = log_data.get("content", [])
+            continuation_token = log_data.get("continuation_token")
+        else:
+            log_lines = response.text.splitlines()
+            continuation_token = None
+
+        return {
+            "execution_id": execution_id,
+            "dag_id": dag_id,
+            "dag_run_id": dag_run_id,
+            "task_id": task_id,
+            "log_lines": log_lines,
+            "continuation_token": continuation_token
+        }
+
+    except requests.exceptions.RequestException as e:
+        print(f"⚠️ Error consultando logs en Airflow: {e}")
+        if hasattr(e, "response") and e.response is not None:
+            print("Detalle del error:", e.response.text)
+        raise HTTPException(status_code=502, detail="Could not retrieve task logs from Airflow")

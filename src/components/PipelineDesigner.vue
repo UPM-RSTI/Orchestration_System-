@@ -573,7 +573,7 @@ const handleOverview = () => {
         <button class="btn-outline-teal" @click="handleBackOrCancel"><img src="/actions/Close.svg"> Cancel</button>
         <button class="btn-primary" :class="{ 'disabled': isReadonly }" @click="savePipeline(false)"><img src="/actions/Save.svg"> Save Changes</button>
         <button class="btn-outline-teal" @click="exportPipeline"><img src="/actions/Export.svg"> Export</button>
-        <button class="btn-outline-teal" @click="runPipeline"><img src="/actions/Play.svg"> Run</button>
+        <button class="btn-outline-teal" @click="runPipeline"><img src="/actions/Play.svg"> Next</button>
       </div>
     </div>
 
