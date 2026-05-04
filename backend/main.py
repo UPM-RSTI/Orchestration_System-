@@ -203,10 +203,11 @@ def create_pipeline(payload: PipelineCreateRequest):
     # SI ES VÁLIDO, LO GUARDAMOS EN LA MEMORIA DE FASTAPI
     if is_valid:
         PIPELINES_DB[payload.name] = {
+            "pipeline_id": payload.name,
             "nodes": [node.model_dump() for node in payload.nodes],
             "edges": [edge.model_dump() for edge in payload.edges]
         }
-        print(f"✅ Pipeline '{payload.name}' guardado en la memoria de FastAPI.")
+        print(f" Pipeline '{payload.name}' guardado en la memoria de FastAPI.")
 
     return {
         "message": "Pipeline validado y guardado",
@@ -289,8 +290,8 @@ def create_execution(payload: ExecutionCreateRequest):
         response.raise_for_status()
         airflow_run = response.json()
         dag_run_id = airflow_run.get("dag_run_id")
-        print(f"✅ ¡Ejecución '{execution_id}' lanzada con éxito en el DAG {dag_id}!")
-        print(f"✅ dag_run_id de Airflow: {dag_run_id}")
+        print(f" ¡Ejecución '{execution_id}' lanzada con éxito en el DAG {dag_id}!")
+        print(f" dag_run_id de Airflow: {dag_run_id}")
         
     except requests.exceptions.RequestException as e:
         print(f"⚠️ Aviso: Fallo de conexión con Airflow al disparar: {e}")

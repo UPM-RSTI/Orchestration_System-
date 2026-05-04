@@ -49,12 +49,19 @@ const loadTaskLogs = async (executionId: string, taskId: string) => {
   }
 };
 
-const buildExpectedTaskId = (node: any) => {
+/*const buildExpectedTaskId = (node: any) => {
   const modelPart = node.node_type || node.modelId || node.id;
   const nodePart = node.node_id || node.instanceId || node.id;
   return `ejecutar_${modelPart}_${nodePart}`;
 };
+*/
 
+const buildExpectedTaskId = (node: any) => {
+  const modelPart = node.node_type || node.modelId || node.id;
+  const rawNodePart = String(node.node_id || node.instanceId || node.id);
+  const shortNodePart = rawNodePart.slice(-4);
+  return `ejecutar_${modelPart}_${shortNodePart}`;
+};
 const selectNodeAndLoadLogs = async (node: any) => {
   if (!simulation.value?.execution_id) return;
 
