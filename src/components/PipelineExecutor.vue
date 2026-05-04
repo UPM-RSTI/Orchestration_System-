@@ -111,17 +111,72 @@ const currentExecutionStatus = computed(() => {
   return (selectedSim.value?.status || '').toLowerCase();
 });
 
-const canPlay = computed(() => currentExecutionStatus.value === 'paused');
+const canPlay = computed(() => ['paused', 'ready'].includes(currentExecutionStatus.value));
 const canPause = computed(() => currentExecutionStatus.value === 'running');
 const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
 // El botón Restart y Play se deshabilitan si ya ha terminado para evitar el "efecto temporizador"
 const canRestart = computed(() => false); 
 const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
-const handlePlay = () => {
+const handlePlay = async () => {
   if (canPlay.value && selectedSim.value) {
-    selectedSim.value.status = 'Running';
-    syncDatabase();
+    try {
+      // 1. Buscamos el diseño del pipeline guardado en local
+      const pId = selectedSim.value.pipeline_id || selectedSim.value.pipeline_name;
+      const db1 = JSON.parse(localStorage.getItem('pipelines_user_db') || '[]');
+      const db2 = JSON.parse(localStorage.getItem('pipelines_db') || '[]');
+      const allPipelines = [...db1, ...db2];
+      
+      const pipeline = allPipelines.find((p: any) => p.pipeline_id === pId || p.name === pId);
+      
+      if (!pipeline) {
+        alert("No se encontró el diseño del pipeline para esta simulación.");
+        return;
+      }
+
+      // 2. Preparamos la carga útil (payload)
+      const rawNodes = pipeline.pipeline_nodes || pipeline.nodes || [];
+      const nodesPayload = rawNodes.map((node: any) => ({
+        id: String(node.instanceId || node.id || node.node_id),
+        modelId: node.id || node.node_type || node.modelId
+      }));
+
+      const rawEdges = pipeline.pipeline_connections || pipeline.edges || [];
+      const edgesPayload = rawEdges.map((conn: any) => ({
+        source: String(conn.source || conn.source_node_id),
+        target: String(conn.target || conn.target_node_id)
+      }));
+
+      // 3. Disparamos a FastAPI
+      const response = await fetch(`${BACKEND_URL}/executions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pipelineName: pId,
+          nodes: nodesPayload,
+          edges: edgesPayload
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`La ejecución falló: ${response.status}`);
+      }
+
+      const executionResult = await response.json();
+
+      // 4. Actualizamos el estado real
+      selectedSim.value.execution_id = executionResult.execution_id;
+      selectedSim.value.status = 'Running';
+      if (selectedSim.value.metadata) {
+        selectedSim.value.metadata.updated_at = new Date().toISOString();
+      }
+
+      syncDatabase();
+
+    } catch (error) {
+      console.error('Error al iniciar la ejecución:', error);
+      alert('Fallo al conectar con el backend para iniciar Airflow. Comprueba la consola.');
+    }
   }
 };
 

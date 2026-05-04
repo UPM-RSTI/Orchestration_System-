@@ -174,18 +174,62 @@ const currentExecutionStatus = computed(() => {
   return (executionData.value?.status || simulation.value?.status || '').toLowerCase();
 });
 
-const canPlay = computed(() => currentExecutionStatus.value === 'paused');
+const canPlay = computed(() => ['paused', 'ready'].includes(currentExecutionStatus.value));
 const canPause = computed(() => currentExecutionStatus.value === 'running');
 const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
 const canRestart = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
-const handlePlay = () => { 
-  if (canPlay.value) { 
-    simulation.value.status = 'Running'; 
-    if (simulation.value.metadata) simulation.value.metadata.updated_at = new Date().toISOString();
-    syncDatabase(); 
-  } 
+const handlePlay = async () => {
+  if (canPlay.value && simulation.value) {
+    try {
+      // 1. Preparamos los nodos y flechas para FastAPI
+      const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+        id: String(node.instanceId || node.id || node.node_id),
+        modelId: node.id || node.node_type || node.modelId
+      }));
+
+      const rawEdges = pipeline.value?.pipeline_connections || pipeline.value?.edges || [];
+      const edgesPayload = rawEdges.map((conn: any) => ({
+        source: String(conn.source || conn.source_node_id),
+        target: String(conn.target || conn.target_node_id)
+      }));
+
+      // 2. Disparamos la ejecución en FastAPI (esto despierta a Airflow)
+      const response = await fetch(`${BACKEND_URL}/executions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pipelineName: simulation.value.pipeline_id || simulation.value.pipeline_name,
+          nodes: nodesPayload,
+          edges: edgesPayload
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`La ejecución falló: ${response.status}`);
+      }
+
+      const executionResult = await response.json();
+
+      // 3. ¡Éxito! Guardamos el ID real de Airflow en nuestra simulación
+      simulation.value.execution_id = executionResult.execution_id;
+      simulation.value.status = 'Running'; // Visualmente lo ponemos en Running
+      
+      if (simulation.value.metadata) {
+        simulation.value.metadata.updated_at = new Date().toISOString();
+      }
+
+      syncDatabase(); // Guardamos en memoria local
+      
+      // Forzamos una lectura inmediata para que empiecen a bajar los logs
+      await loadExecutionData(simulation.value.execution_id);
+
+    } catch (error) {
+      console.error('Error al iniciar la ejecución:', error);
+      alert('Fallo al conectar con el backend para iniciar Airflow. Comprueba la consola.');
+    }
+  }
 };
 const handlePause = () => { if (canPause.value) { simulation.value.status = 'Paused'; syncDatabase(); } };
 const handleStop = () => { if (canStop.value) { simulation.value.status = 'Aborted'; syncDatabase(); } };
@@ -240,12 +284,33 @@ const getNodeStatusClass = (node: any) => {
   return '';
 };
 
+// --- CONTROLES DEL CANVAS ---
 const showSearch = ref(false);
 const canvasSearchQuery = ref('');
 
-const zoomIn = () => { console.log('Zoom in'); };
-const zoomOut = () => { console.log('Zoom out'); };
-const toggleFullscreen = () => { console.log('Toggle fullscreen'); };
+// Nueva variable reactiva para controlar el nivel de zoom
+const zoomLevel = ref(1);
+// Referencia al panel completo para poder ponerlo en pantalla grande
+const canvasPanelRef = ref<HTMLElement | null>(null);
+
+const handleHelpAlert = () => { 
+  alert('Este lienzo muestra la ejecución en tiempo real de tu pipeline. Pulsa en un nodo para ver sus logs a la derecha.'); 
+};
+
+// Incrementa y reduce la escala CSS (limitado entre 0.4x y 2x)
+const zoomIn = () => { if (zoomLevel.value < 2) zoomLevel.value += 0.1; };
+const zoomOut = () => { if (zoomLevel.value > 0.4) zoomLevel.value -= 0.1; };
+
+// Usa la API nativa del navegador para Pantalla Completa
+const toggleFullscreen = () => {
+  if (!document.fullscreenElement) {
+    canvasPanelRef.value?.requestFullscreen().catch(err => {
+      console.warn(`Error intentando pantalla completa: ${err.message}`);
+    });
+  } else {
+    document.exitFullscreen();
+  }
+};
 
 const aggregatedData = computed(() => {
   const data = { inputs: [] as string[], outputs: [] as string[], params: [] as string[] };
@@ -314,7 +379,7 @@ const aggregatedData = computed(() => {
     <div class="main-grid">
       <div class="left-col">
         
-        <div class="panel canvas-panel">
+        <div class="panel canvas-panel" ref="canvasPanelRef">
           <h3>Mission Analysis Pipeline</h3>
           
           <div class="canvas-controls">
@@ -335,19 +400,24 @@ const aggregatedData = computed(() => {
             <button @click="toggleFullscreen">⛶</button>
           </div>
 
-          <div class="mock-canvas" v-if="actualPipelineNodes.length > 0">
-            <div class="node-circle start"></div>
-            
-            <template v-for="(node, index) in actualPipelineNodes" :key="node.instanceId || node.id || index">
-              <div class="line"></div>
-              <div 
-              class="node-box" 
-              :class="[getNodeStatusClass(node), { 'selected-node': selectedTaskId === buildExpectedTaskId(node) }]"
-              @click="selectNodeAndLoadLogs(node)"
-              >
-              {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
-              </div>
-            </template>
+          <div class="mock-canvas" v-if="actualPipelineNodes.length > 0" style="overflow: auto;">
+            <!-- WRAPPER DINÁMICO DE ZOOM -->
+            <div :style="{ transform: `scale(${zoomLevel})`, transformOrigin: 'top left', transition: 'transform 0.2s ease', minHeight: '100%', display: 'flex', alignItems: 'center' }">
+              
+              <div class="node-circle start"></div>
+              
+              <template v-for="(node, index) in actualPipelineNodes" :key="node.instanceId || node.id || index">
+                <div class="line"></div>
+                <div 
+                  class="node-box" 
+                  :class="[getNodeStatusClass(node), { 'selected-node': selectedTaskId === buildExpectedTaskId(node) }]"
+                  @click="selectNodeAndLoadLogs(node)"
+                >
+                  {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
+                </div>
+              </template>
+              
+            </div>
           </div>
           
           <div class="mock-canvas" v-else>

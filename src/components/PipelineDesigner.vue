@@ -475,6 +475,7 @@ const runPipeline = async () => {
   pipelineStatus.value = 'tested';
   await savePipeline(false);
 
+  // 1. Generar el ID de la nueva simulación
   const match = pipelineId.value.match(/^(.*?)(?:\s*(\(\d+\)))?$/);
   const baseName = match ? match[1].trim() : pipelineId.value.trim();
   const suffix = match && match[2] ? match[2] : '';
@@ -505,35 +506,26 @@ const runPipeline = async () => {
 
   const newSimId = `${simPrefix}${nextNum.toString().padStart(3, '0')}`;
 
-  try {
-    const executionResult = await createExecutionInBackend();
+  // 2. CREAMOS LA SIMULACIÓN LOCALMENTE (¡Sin llamar a Airflow todavía!)
+  const newSimulation = {
+    simulation_id: newSimId,
+    execution_id: null, // Se rellenará más adelante cuando el usuario le dé a Play
+    pipeline_id: pipelineId.value,
+    pipeline_name: pipelineId.value,
+    status: 'Ready', // <--- ESTADO INICIAL
+    mission_characterization_id: "MC-SILENTNODE-2025-01",
+    metadata: {
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      created_by: "current-user"
+    }
+  };
 
-    const newSimulation = {
-      simulation_id: newSimId,
-      execution_id: executionResult.execution_id,
-      pipeline_id: pipelineId.value,
-      pipeline_name: pipelineId.value,
-      status: executionResult.status,
-      mission_characterization_id: "MC-SILENTNODE-2025-01",
-      metadata: {
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        created_by: "current-user"
-      }
-    };
+  simulations.push(newSimulation);
+  localStorage.setItem('simulations_db', JSON.stringify(simulations));
 
-    simulations.push(newSimulation);
-    localStorage.setItem('simulations_db', JSON.stringify(simulations));
-
-    router.push('/execution/simulations/' + newSimId);
-  } catch (error) {
-    openModal({
-      title: 'Backend error',
-      message: 'The execution could not be created in the backend.',
-      buttonText: 'Continue',
-      action: closeModal
-    });
-  }
+  // 3. ¡Vámonos instantáneamente a la pantalla de Detalles!
+  router.push('/execution/simulations/' + newSimId);
 };
 
 const handleOverview = () => {
