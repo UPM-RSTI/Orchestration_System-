@@ -164,10 +164,9 @@ const syncDatabase = () => {
 // --- ESTADOS TRADUCIDOS PARA LA UI ---
 const displayExecutionStatus = computed(() => {
   const rawStatus = executionData.value?.status || simulation.value?.status || 'Paused';
-  if (rawStatus.toLowerCase() === 'success') {
-    return 'Finished';
-  }
-  // Capitalizamos la primera letra
+  if (rawStatus.toLowerCase() === 'success') return 'Finished';
+  if (rawStatus.toLowerCase() === 'queued') return 'Ready';
+  
   return rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
 });
 
@@ -236,7 +235,7 @@ const getNodeStatusClass = (node: any) => {
   if (s === 'success' || s === 'finished') return 'success';
   if (s === 'running') return 'running';
   if (s === 'failed' || s === 'error') return 'failed';
-  if (s === 'queued') return 'queued';
+  if (s === 'queued' || s === 'ready') return 'ready';
 
   return '';
 };
@@ -244,7 +243,6 @@ const getNodeStatusClass = (node: any) => {
 const showSearch = ref(false);
 const canvasSearchQuery = ref('');
 
-const handleHelpAlert = () => { alert('Preguntar para que sirvo :)'); };
 const zoomIn = () => { console.log('Zoom in'); };
 const zoomOut = () => { console.log('Zoom out'); };
 const toggleFullscreen = () => { console.log('Toggle fullscreen'); };
@@ -496,9 +494,15 @@ const aggregatedData = computed(() => {
 
 /* Estado "Finished" (Verde fuerte con texto blanco) */
 .status-badge.finished {
-  background-color: #10B981 !important;
+  background-color: #5A9D22 !important;
   color: #FFFFFF !important;
-  border: 1px solid #059669 !important;
+}
+
+
+.status-badge.ready {
+  background-color: #A855F7 !important; /* Morado fuerte */
+  color: #FFFFFF !important; /* Letra blanca */
+  border: 1px solid #9333EA !important;
 }
 
 /* Colores dinámicos para los Nodos del Pipeline según Airflow */
@@ -506,6 +510,13 @@ const aggregatedData = computed(() => {
   background-color: #D1FAE5 !important;
   color: #065F46 !important;
   border: 1px solid #10B981 !important;
+  transition: all 0.3s ease;
+}
+
+.node-box.ready, .step-badge.ready {
+  background-color: #F3E8FF !important; /* Morado clarito para las cajas */
+  color: #6B21A8 !important; /* Texto morado oscuro */
+  border: 1px solid #A855F7 !important;
   transition: all 0.3s ease;
 }
 

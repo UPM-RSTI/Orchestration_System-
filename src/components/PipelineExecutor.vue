@@ -11,13 +11,12 @@ const showToast = ref(false);
 const toastSimulationId = ref('');
 const toastAction = ref('');
 
-// Variable para guardar el temporizador
+const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
 let statusCheckInterval: any = null;
 
 onMounted(() => {
   loadSimulations();
-  
-  // Revisar cada 3 segundos el estado real en Airflow
+  // Preguntamos a Airflow cada 3 segundos
   statusCheckInterval = setInterval(checkRunningSimulations, 3000);
 });
 
@@ -50,50 +49,43 @@ const formatDate = (dateString: string) => {
   return new Date(dateString).toLocaleDateString('en-US', options);
 };
 
-// --- LÓGICA AUTOMÁTICA CONECTADA A AIRFLOW ---
+// --- SINCRONIZACIÓN REAL CON AIRFLOW ---
 const checkRunningSimulations = async () => {
   let hasChanges = false;
 
   for (const sim of simulationsList.value) {
-    // Solo consultamos al backend si tenemos un execution_id y si no ha terminado ya
-    const currentStatus = (sim.status || '').toLowerCase();
-    
-    if (sim.execution_id && !['finished', 'success', 'failed', 'error', 'aborted'].includes(currentStatus)) {
-      try {
-        const response = await fetch(`http://labserver05.lab.dit.upm.es:5667/executions/${sim.execution_id}`);
-        if (response.ok) {
-          const data = await response.json();
-          let newStatus = data.status;
+    if (!sim.execution_id) continue;
 
-          // Traducir 'success' a 'Finished' para mantener la coherencia visual
-          if (newStatus && newStatus.toLowerCase() === 'success') {
-            newStatus = 'Finished';
-          } else if (newStatus) {
-            // Capitalizamos la primera letra (ej: 'running' -> 'Running')
-            newStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
-          }
+    try {
+      const response = await fetch(`${BACKEND_URL}/executions/${sim.execution_id}`);
+      if (response.ok) {
+        const data = await response.json();
+        let newStatus = data.status;
 
-          // Si el estado en Airflow es distinto al que tenemos guardado, actualizamos
-          if (newStatus && sim.status !== newStatus) {
-            sim.status = newStatus;
-            if (sim.metadata) {
-              sim.metadata.updated_at = new Date().toISOString();
-            }
-            hasChanges = true;
-          }
+        if (newStatus && newStatus.toLowerCase() === 'success') {
+          newStatus = 'Finished';
+        } else if (newStatus && newStatus.toLowerCase() === 'queued') {
+          newStatus = 'Ready'; // <--- TRADUCCIÓN A READY
+        } else if (newStatus) {
+          newStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
         }
-      } catch (e) {
-        console.error(`Error fetching status for execution ${sim.execution_id}:`, e);
+
+        if (newStatus && sim.status !== newStatus) {
+          sim.status = newStatus;
+          if (sim.metadata) sim.metadata.updated_at = new Date().toISOString();
+          hasChanges = true;
+        }
       }
+    } catch (e) {
+      console.error(`Error conectando con Airflow para ${sim.execution_id}:`, e);
     }
   }
 
   if (hasChanges) {
-    syncDatabase(); // Guardamos en local si alguna ha cambiado para mantener la sincronía
+    syncDatabase(); 
   }
 };
 
-// --- LÓGICA DE FILTRADO Y SELECCIÓN ---
 const filteredSimulations = computed(() => {
   if (!searchQuery.value) return simulationsList.value;
   const query = searchQuery.value.toLowerCase();
@@ -111,7 +103,6 @@ const toggleSelection = (id: string) => {
   }
 };
 
-// --- LÓGICA DE BOTONES Y ESTADOS ---
 const selectedSim = computed(() => 
   simulationsList.value.find(s => s.simulation_id === selectedSimulationId.value)
 );
@@ -123,14 +114,13 @@ const currentExecutionStatus = computed(() => {
 const canPlay = computed(() => currentExecutionStatus.value === 'paused');
 const canPause = computed(() => currentExecutionStatus.value === 'running');
 const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
-const canRestart = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
+// El botón Restart y Play se deshabilitan si ya ha terminado para evitar el "efecto temporizador"
+const canRestart = computed(() => false); 
 const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
-// Acciones
 const handlePlay = () => {
   if (canPlay.value && selectedSim.value) {
     selectedSim.value.status = 'Running';
-    if (selectedSim.value.metadata) selectedSim.value.metadata.updated_at = new Date().toISOString();
     syncDatabase();
   }
 };
@@ -150,11 +140,7 @@ const handleStop = () => {
 };
 
 const handleRestart = () => {
-  if (canRestart.value && selectedSim.value) {
-    selectedSim.value.status = 'Running';
-    if (selectedSim.value.metadata) selectedSim.value.metadata.updated_at = new Date().toISOString();
-    syncDatabase();
-  }
+  alert("Para reiniciar una simulación terminada, créala de nuevo desde el Design. Airflow ya completó esta ejecución.");
 };
 
 const goToDetails = (id: string) => {
@@ -222,16 +208,6 @@ const handleDelete = () => {
       <table class="data-grid">
         <thead>
           <tr>
-            <!-- <th>Simulation ID</th>
-            <th>Problem ID / Title</th>
-            <th>Mission Characterization ID</th>
-            <th>Baseline Mission</th>
-            <th>Operation Level</th>
-            <th>Alternatives</th>
-            <th>Excursions</th>
-            <th>Pipeline ID</th>
-            <th>Pipeline Name / Purpose</th>
-            <th>Status</th> -->
             <th>Simulation ID</th>
             <th>Pipeline ID</th>
             <th>Created At</th>
@@ -284,3 +260,4 @@ const handleDelete = () => {
 </template>
 
 <style scoped src="./PipelineExecutor.css"></style>
+
