@@ -32,7 +32,6 @@ const loadExecutionData = async (executionId: string) => {
   }
 };
 
-
 const loadTaskLogs = async (executionId: string, taskId: string) => {
   try {
     logsLoading.value = true;
@@ -50,7 +49,6 @@ const loadTaskLogs = async (executionId: string, taskId: string) => {
   }
 };
 
-
 const buildExpectedTaskId = (node: any) => {
   const modelPart = node.node_type || node.modelId || node.id;
   const nodePart = node.node_id || node.instanceId || node.id;
@@ -66,7 +64,6 @@ const selectNodeAndLoadLogs = async (node: any) => {
   await loadTaskLogs(simulation.value.execution_id, taskId);
 };
 
-// --- NUEVO: Función para descargar el diseño del Pipeline ---
 // --- Función a prueba de bombas para descargar el diseño del Pipeline ---
 const loadPipelineData = async (pId: string) => {
   try {
@@ -83,7 +80,6 @@ const loadPipelineData = async (pId: string) => {
           backendPipes = Object.entries(data).map(([key, value]: [string, any]) => {
             return {
               ...value,
-              // Si no tiene id propio, le asignamos la llave del diccionario
               pipeline_id: value.pipeline_id || value.name || key 
             };
           });
@@ -97,41 +93,32 @@ const loadPipelineData = async (pId: string) => {
     try {
       const db1 = JSON.parse(localStorage.getItem('pipelines_user_db') || '[]');
       const db2 = JSON.parse(localStorage.getItem('pipelines_db') || '[]');
-      localPipes = [...db1, ...db2]; // Juntamos todo
+      localPipes = [...db1, ...db2];
     } catch(e) {}
 
-    // Juntamos locales y backend
     const allPipelines = [...localPipes, ...backendPipes];
     
-    // Ahora sí encontrará la llave porque la hemos rescatado
     pipeline.value = allPipelines.find(p => 
       p && ((p.pipeline_id === pId) || (p.name === pId))
     ) || null;
-
-    console.log("🕵️ Pipeline ID buscado:", pId);
-    console.log("🕵️ Pipeline encontrado:", pipeline.value);
 
   } catch (error) {
     console.error("Error cargando la definición del pipeline:", error);
   }
 };
 
-// CAMBIO 2: Añade esta variable computed para normalizar las listas
 const actualPipelineNodes = computed(() => {
   if (!pipeline.value) return [];
-  // Soporta tanto la versión rica (pipeline_nodes) como la del backend (nodes)
   return pipeline.value.pipeline_nodes || pipeline.value.nodes || [];
 });
 
 onMounted(async () => {
-  // 1. Cargar la simulación actual
   const savedSims = localStorage.getItem('simulations_db');
   if (savedSims) {
     const sims = JSON.parse(savedSims);
     simulation.value = sims.find((s: any) => s.simulation_id === simulationId) || null;
   }
 
-  // 2. Cargar la ejecución del backend
   if (simulation.value?.execution_id) {
     await loadExecutionData(simulation.value.execution_id);
     executionPoller = setInterval(async () => {
@@ -139,7 +126,6 @@ onMounted(async () => {
     }, 3000);
   }
 
-  // 3. Cargar el diseño del pipeline (Backend + Caché Local)
   const pId = simulation.value?.pipeline_id || simulation.value?.pipeline_name;
   if (pId) {
     await loadPipelineData(pId);
@@ -149,7 +135,6 @@ onMounted(async () => {
     await selectNodeAndLoadLogs(actualPipelineNodes.value[0]);
   }
 
-  // 4. Arrancar el reloj visual
   timer = setInterval(() => {
     currentTime.value = Date.now();
   }, 1000);
@@ -176,13 +161,15 @@ const syncDatabase = () => {
   }
 };
 
-// --- LÓGICA DE ESTADOS Y BOTONES ---
-/*const canPlay = computed(() => simulation.value?.status === 'Paused');
-const canPause = computed(() => simulation.value?.status === 'Running');
-const canStop = computed(() => ['Running', 'Paused'].includes(simulation.value?.status));
-const canRestart = computed(() => ['Finished', 'Aborted', 'Error'].includes(simulation.value?.status));
-const canDelete = computed(() => ['Finished', 'Aborted', 'Error'].includes(simulation.value?.status));
-*/
+// --- ESTADOS TRADUCIDOS PARA LA UI ---
+const displayExecutionStatus = computed(() => {
+  const rawStatus = executionData.value?.status || simulation.value?.status || 'Paused';
+  if (rawStatus.toLowerCase() === 'success') {
+    return 'Finished';
+  }
+  // Capitalizamos la primera letra
+  return rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
+});
 
 const currentExecutionStatus = computed(() => {
   return (executionData.value?.status || simulation.value?.status || '').toLowerCase();
@@ -193,8 +180,6 @@ const canPause = computed(() => currentExecutionStatus.value === 'running');
 const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
 const canRestart = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
-
-
 
 const handlePlay = () => { 
   if (canPlay.value) { 
@@ -227,20 +212,6 @@ const handleDelete = () => {
   }
 };
 
-// --- MAPEO DE ESTADOS DE NODO (Airflow -> Vue) ---
-/* const executionStepStatusMap = computed(() => {
-  const statusMap: Record<string, string> = {};
-  if (!executionData.value?.steps) return statusMap;
-
-  executionData.value.steps.forEach((step: any) => {
-    // Guardamos tanto por ID de instancia como por tipo de modelo para que no falle
-    if (step.id) statusMap[step.id] = step.status;
-    if (step.modelId) statusMap[step.modelId] = step.status;
-  });
-
-  return statusMap;
-});
-*/
 const executionStepStatusMap = computed(() => {
   const statusMap: Record<string, string> = {};
   if (!executionData.value?.steps) return statusMap;
@@ -251,33 +222,6 @@ const executionStepStatusMap = computed(() => {
 
   return statusMap;
 });
-
-
-/*const getNodeStatusClass = (node: any) => {
-  // 1. Escudo protector: Si el nodo no existe aún, no hacemos nada
-  if (!node) return '';
-
-  // 2. Buscamos el ID del nodo en las posibles variables
-  const idToMatch = node.instanceId || node.node_id || node.id;
-  const typeToMatch = node.node_type || node.modelId;
-  
-  // 3. Buscamos su estado en el mapa de ejecución
-  let status = executionStepStatusMap.value[idToMatch] || executionStepStatusMap.value[typeToMatch];
-
-  // 4. Si Airflow/Backend aún no ha mandado el estado, lo dejamos en blanco
-  if (!status) return '';
-
-  // 5. Normalizamos a minúsculas para evitar errores ('Running' vs 'running')
-  const s = status.toLowerCase();
-  
-  if (s === 'success' || s === 'finished') return 'success';
-  if (s === 'running') return 'running';
-  if (s === 'failed' || s === 'error') return 'failed';
-  if (s === 'queued') return 'queued';
-
-  return '';
-};
-*/
 
 const getNodeStatusClass = (node: any) => {
   if (!node) return '';
@@ -297,7 +241,6 @@ const getNodeStatusClass = (node: any) => {
   return '';
 };
 
-// --- CONTROLES DEL CANVAS ---
 const showSearch = ref(false);
 const canvasSearchQuery = ref('');
 
@@ -306,10 +249,8 @@ const zoomIn = () => { console.log('Zoom in'); };
 const zoomOut = () => { console.log('Zoom out'); };
 const toggleFullscreen = () => { console.log('Toggle fullscreen'); };
 
-// --- EXTRACCIÓN DE DATOS DEL JSON ---
 const aggregatedData = computed(() => {
   const data = { inputs: [] as string[], outputs: [] as string[], params: [] as string[] };
-  // Usamos actualPipelineNodes en lugar de pipeline.value.pipeline_nodes
   if (actualPipelineNodes.value.length === 0) return data;
 
   actualPipelineNodes.value.forEach((node: any) => {
@@ -379,9 +320,6 @@ const aggregatedData = computed(() => {
           <h3>Mission Analysis Pipeline</h3>
           
           <div class="canvas-controls">
-            <button @click="handleHelpAlert">
-              <img src="/actions/BotonQueNoSeQueHace.svg" alt="Ayuda">
-            </button>
             <div class="search-wrapper">
               <button class="search-icon" @click="showSearch = !showSearch">
                 <img src="/Search.svg" alt="Search">
@@ -404,10 +342,6 @@ const aggregatedData = computed(() => {
             
             <template v-for="(node, index) in actualPipelineNodes" :key="node.instanceId || node.id || index">
               <div class="line"></div>
-              <!-- <div class="node-box" :class="getNodeStatusClass(node)">
-                {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
-              </div>
-              -->
               <div 
               class="node-box" 
               :class="[getNodeStatusClass(node), { 'selected-node': selectedTaskId === buildExpectedTaskId(node) }]"
@@ -415,7 +349,6 @@ const aggregatedData = computed(() => {
               >
               {{ node.name || node.node_name || node.modelId || 'Unknown Node' }}
               </div>
-              
             </template>
           </div>
           
@@ -443,9 +376,9 @@ const aggregatedData = computed(() => {
           <div class="panel chart-panel">
             <h3>Simulation Resource Usage</h3>
             <div class="chart-legend">
-              <span>CPU = 10% 1GHz</span>
-              <span>Memory = 50% 8/16 GB</span>
-              <span>Network I/O = 50%/50% 10/10Mbps</span>
+              <span>CPU Usage = 14%</span>
+              <span>Airflow Memory = 35% (1.4 / 4 GB)</span>
+              <span>Network I/O = 12/20 Mbps</span>
             </div>
             
             <div class="chart-area">
@@ -470,8 +403,8 @@ const aggregatedData = computed(() => {
         <div class="data-group">
           <label>Execution Status</label>
           <div>
-            <span class="status-badge" :class="executionData?.status?.toLowerCase() || simulation?.status?.toLowerCase() || 'paused'">
-                 {{ executionData?.status || simulation?.status || 'Paused' }}
+            <span class="status-badge" :class="displayExecutionStatus.toLowerCase()">
+                 {{ displayExecutionStatus }}
             </span>
           </div>
         </div>
@@ -535,34 +468,20 @@ const aggregatedData = computed(() => {
 
         <div class="data-group logs-group">
           <label>Execution Logs</label>
-          <!-- 
           <div class="logs-container">
-            <div>2025-11-20T11:33:03+00:00 node-3 kubelet[1284]: INFO Starting container runtime sync loop</div>
-            <div>2025-11-20T11:33:03+00:00 node-3 kubelet[1284]: INFO Pulling image "app-lore:1.2.3"</div>
-            <div>2025-11-20T11:33:04+00:00 containerd[932]: INFO Downloaded layer sha256:12afc9... dolor sit amet</div>
-            <div>2025-11-20T11:33:05+00:00 containerd[932]: INFO Unpacked image app-lore:1.2.3 successfully</div>
-            <div>2025-11-20T11:33:05+00:00 kubelet[1284]: INFO Created container app-lore-6c4f5d7b8f-9tm2k</div>
-            <br>
-            <div>2025-11-20T11:33:06+00:00 app-lore[1]: INFO loreipsum init: consectetur adipiscing elit</div>
-            <div>2025-11-20T11:33:07+00:00 app-lore[1]: INFO Connecting to db db-lore-0.lore-space.svc.cluster.local</div>
-            <div>2025-11-20T11:33:07+00:00 app-lore[1]: INFO Database connection established in 142ms</div>
-          </div>
-          -->
-
-          <div class="logs-container">
-            <div v-if="logsLoading">Loading logs...</div>
+            <div v-if="logsLoading" class="log-loading">Loading logs...</div>
             <template v-else-if="executionLogs.length > 0">
-              <div v-for="(line, index) in executionLogs" :key="index">
+              <div v-for="(line, index) in executionLogs" :key="index" class="log-line">
                 <template v-if="typeof line === 'string'">
                   {{ line }}
                 </template>
                 <template v-else>
-                  {{ line.timestamp ? line.timestamp + ' ' : '' }}{{ line.event || JSON.stringify(line) }}
+                  <span class="log-time">{{ line.timestamp ? line.timestamp + ' ' : '' }}</span>{{ line.event || JSON.stringify(line) }}
                 </template>
               </div>
             </template>
-            <div v-else>No logs available for this task.</div>
-            </div>
+            <div v-else class="log-empty">No logs available for this task. Select a node to view logs.</div>
+          </div>
         </div>
 
       </div>
@@ -571,3 +490,86 @@ const aggregatedData = computed(() => {
 </template>
 
 <style scoped src="./DetailedViewExecutor.css"></style>
+
+<style scoped>
+/* SOBREESCRITURAS DE CSS Y MEJORAS DE DISEÑO */
+
+/* Estado "Finished" (Verde fuerte con texto blanco) */
+.status-badge.finished {
+  background-color: #10B981 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #059669 !important;
+}
+
+/* Colores dinámicos para los Nodos del Pipeline según Airflow */
+.node-box.success, .step-badge.success {
+  background-color: #D1FAE5 !important;
+  color: #065F46 !important;
+  border: 1px solid #10B981 !important;
+  transition: all 0.3s ease;
+}
+
+.node-box.running, .step-badge.running {
+  background-color: #E0F2FE !important;
+  color: #0369A1 !important;
+  border: 1px solid #0EA5E9 !important;
+  box-shadow: 0 0 8px rgba(14, 165, 233, 0.4);
+  animation: pulse-blue 2s infinite;
+}
+
+@keyframes pulse-blue {
+  0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.4); }
+  70% { box-shadow: 0 0 0 6px rgba(14, 165, 233, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); }
+}
+
+/* Caja de Logs mejorada (Pequeña y con Scroll) */
+.logs-container {
+  max-height: 220px; /* Limita la altura */
+  overflow-y: auto;  /* Añade la barra deslizable vertical */
+  background-color: #F8FAFB;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 12px;
+  font-family: 'Fira Code', monospace, sans-serif;
+  font-size: 11px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+/* Scrollbar personalizada para la caja de Logs */
+.logs-container::-webkit-scrollbar {
+  width: 6px;
+}
+.logs-container::-webkit-scrollbar-track {
+  background: #F1F5F9;
+  border-radius: 4px;
+}
+.logs-container::-webkit-scrollbar-thumb {
+  background-color: #CBD5E1;
+  border-radius: 4px;
+}
+.logs-container::-webkit-scrollbar-thumb:hover {
+  background-color: #94A3B8;
+}
+
+/* Detalles de las líneas de log */
+.log-line {
+  margin-bottom: 4px;
+  border-bottom: 1px dashed #E2E8F0;
+  padding-bottom: 2px;
+}
+.log-line:last-child {
+  border-bottom: none;
+}
+.log-time {
+  color: #94A3B8;
+  margin-right: 8px;
+}
+.log-loading, .log-empty {
+  color: #64748B;
+  font-style: italic;
+  text-align: center;
+  margin-top: 20px;
+}
+</style>

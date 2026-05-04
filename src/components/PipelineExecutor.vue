@@ -17,12 +17,11 @@ let statusCheckInterval: any = null;
 onMounted(() => {
   loadSimulations();
   
-  // Revisar cada 5 segundos si alguna simulación ha terminado
-  statusCheckInterval = setInterval(checkRunningSimulations, 5000);
+  // Revisar cada 3 segundos el estado real en Airflow
+  statusCheckInterval = setInterval(checkRunningSimulations, 3000);
 });
 
 onUnmounted(() => {
-  // Limpiar el temporizador al salir de la vista
   if (statusCheckInterval) clearInterval(statusCheckInterval);
 });
 
@@ -30,7 +29,6 @@ const loadSimulations = () => {
   const savedSims = localStorage.getItem('simulations_db');
   if (savedSims) {
     try {
-      // Cargamos de antiguo a nuevo (las nuevas aparecen abajo)
       simulationsList.value = JSON.parse(savedSims).sort((a: any, b: any) => {
         return new Date(a.metadata.created_at).getTime() - new Date(b.metadata.created_at).getTime();
       });
@@ -52,30 +50,46 @@ const formatDate = (dateString: string) => {
   return new Date(dateString).toLocaleDateString('en-US', options);
 };
 
-// --- LÓGICA AUTOMÁTICA DE 1 MINUTO ---
-const checkRunningSimulations = () => {
+// --- LÓGICA AUTOMÁTICA CONECTADA A AIRFLOW ---
+const checkRunningSimulations = async () => {
   let hasChanges = false;
-  const now = new Date().getTime();
 
-  simulationsList.value.forEach(sim => {
-    if (sim.status === 'Running') {
-      // Usamos updated_at (o created_at si no existe) para saber cuándo empezó a correr
-      const startTime = new Date(sim.metadata?.updated_at || sim.metadata?.created_at).getTime();
-      const diffInMilliseconds = now - startTime;
+  for (const sim of simulationsList.value) {
+    // Solo consultamos al backend si tenemos un execution_id y si no ha terminado ya
+    const currentStatus = (sim.status || '').toLowerCase();
+    
+    if (sim.execution_id && !['finished', 'success', 'failed', 'error', 'aborted'].includes(currentStatus)) {
+      try {
+        const response = await fetch(`http://labserver05.lab.dit.upm.es:5667/executions/${sim.execution_id}`);
+        if (response.ok) {
+          const data = await response.json();
+          let newStatus = data.status;
 
-      // Si ha pasado más de 1 minuto (60000 milisegundos)
-      if (diffInMilliseconds >= 60000) {
-        sim.status = 'Finished';
-        if (sim.metadata) {
-          sim.metadata.updated_at = new Date().toISOString();
+          // Traducir 'success' a 'Finished' para mantener la coherencia visual
+          if (newStatus && newStatus.toLowerCase() === 'success') {
+            newStatus = 'Finished';
+          } else if (newStatus) {
+            // Capitalizamos la primera letra (ej: 'running' -> 'Running')
+            newStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
+          }
+
+          // Si el estado en Airflow es distinto al que tenemos guardado, actualizamos
+          if (newStatus && sim.status !== newStatus) {
+            sim.status = newStatus;
+            if (sim.metadata) {
+              sim.metadata.updated_at = new Date().toISOString();
+            }
+            hasChanges = true;
+          }
         }
-        hasChanges = true;
+      } catch (e) {
+        console.error(`Error fetching status for execution ${sim.execution_id}:`, e);
       }
     }
-  });
+  }
 
   if (hasChanges) {
-    syncDatabase(); // Guardamos si alguna ha cambiado a Finished
+    syncDatabase(); // Guardamos en local si alguna ha cambiado para mantener la sincronía
   }
 };
 
@@ -102,20 +116,21 @@ const selectedSim = computed(() =>
   simulationsList.value.find(s => s.simulation_id === selectedSimulationId.value)
 );
 
-const canPlay = computed(() => selectedSim.value?.status === 'Paused');
-const canPause = computed(() => selectedSim.value?.status === 'Running');
-const canStop = computed(() => ['Running', 'Paused'].includes(selectedSim.value?.status));
-const canRestart = computed(() => ['Finished', 'Aborted', 'Error'].includes(selectedSim.value?.status));
-const canDelete = computed(() => ['Finished', 'Aborted', 'Error'].includes(selectedSim.value?.status));
+const currentExecutionStatus = computed(() => {
+  return (selectedSim.value?.status || '').toLowerCase();
+});
+
+const canPlay = computed(() => currentExecutionStatus.value === 'paused');
+const canPause = computed(() => currentExecutionStatus.value === 'running');
+const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
+const canRestart = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
+const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
 // Acciones
 const handlePlay = () => {
   if (canPlay.value && selectedSim.value) {
     selectedSim.value.status = 'Running';
-    // Actualizamos el tiempo para que el minuto cuente desde que le damos a Play
-    if (selectedSim.value.metadata) {
-      selectedSim.value.metadata.updated_at = new Date().toISOString();
-    }
+    if (selectedSim.value.metadata) selectedSim.value.metadata.updated_at = new Date().toISOString();
     syncDatabase();
   }
 };
@@ -136,22 +151,16 @@ const handleStop = () => {
 
 const handleRestart = () => {
   if (canRestart.value && selectedSim.value) {
-    // Solo reiniciamos su estado a Running (sin crear fila nueva)
     selectedSim.value.status = 'Running';
-    // Reseteamos el temporizador para que vuelva a contar 1 minuto
-    if (selectedSim.value.metadata) {
-      selectedSim.value.metadata.updated_at = new Date().toISOString();
-    }
+    if (selectedSim.value.metadata) selectedSim.value.metadata.updated_at = new Date().toISOString();
     syncDatabase();
   }
 };
 
-// Acción de ir a detalles
 const goToDetails = (id: string) => {
   router.push(`/execution/simulations/${id}`);
 };
 
-// --- ELIMINAR CON TOAST ---
 const handleDelete = () => {
   if (canDelete.value && selectedSim.value) {
     const idToDelete = selectedSimulationId.value; 
