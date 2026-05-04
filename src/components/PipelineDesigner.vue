@@ -472,10 +472,11 @@ const savePipeline = async (navigateBack = true) => {
 };
 
 const runPipeline = async () => {
+  // 1. Guardamos el diseño en FastAPI y en LocalStorage
   pipelineStatus.value = 'tested';
   await savePipeline(false);
 
-  // 1. Generar el ID de la nueva simulación
+  // 2. Generamos el nombre de la nueva simulación (ej: SIM-S-001)
   const match = pipelineId.value.match(/^(.*?)(?:\s*(\(\d+\)))?$/);
   const baseName = match ? match[1].trim() : pipelineId.value.trim();
   const suffix = match && match[2] ? match[2] : '';
@@ -506,13 +507,13 @@ const runPipeline = async () => {
 
   const newSimId = `${simPrefix}${nextNum.toString().padStart(3, '0')}`;
 
-  // 2. CREAMOS LA SIMULACIÓN LOCALMENTE (¡Sin llamar a Airflow todavía!)
+  // 3. ⚠️ LA MAGIA: Creamos la simulación en local SIN llamar a Airflow todavía
   const newSimulation = {
     simulation_id: newSimId,
-    execution_id: null, // Se rellenará más adelante cuando el usuario le dé a Play
+    execution_id: null, // Lo dejaremos vacío hasta que le den al botón Play
     pipeline_id: pipelineId.value,
     pipeline_name: pipelineId.value,
-    status: 'Ready', // <--- ESTADO INICIAL
+    status: 'Ready', // <--- Se queda en morado (preparada)
     mission_characterization_id: "MC-SILENTNODE-2025-01",
     metadata: {
       created_at: new Date().toISOString(),
@@ -521,10 +522,10 @@ const runPipeline = async () => {
     }
   };
 
+  // 4. Guardamos la simulación en memoria y nos vamos a la otra pantalla
   simulations.push(newSimulation);
   localStorage.setItem('simulations_db', JSON.stringify(simulations));
 
-  // 3. ¡Vámonos instantáneamente a la pantalla de Detalles!
   router.push('/execution/simulations/' + newSimId);
 };
 

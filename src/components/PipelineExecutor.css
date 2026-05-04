@@ -216,3 +216,4 @@
 .status-badge.paused { background-color: #B6F0FA; }
 .status-badge.error { background-color: #E23D3D; }
 .status-badge.aborted { background-color: #FBBF24; }
+.status-badge.ready { background-color: #A855F7 !important; }
