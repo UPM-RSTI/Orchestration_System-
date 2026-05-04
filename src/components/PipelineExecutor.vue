@@ -116,7 +116,7 @@ const canPause = computed(() => currentExecutionStatus.value === 'running');
 const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
 // El botón Restart y Play se deshabilitan si ya ha terminado para evitar el "efecto temporizador"
 const canRestart = computed(() => false); 
-const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
+const canDelete = computed(() => ['ready', 'success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
 const handlePlay = async () => {
   if (canPlay.value && selectedSim.value) {
