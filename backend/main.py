@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import requests
 import os
+import urllib.parse
 from pathlib import Path
 from uuid import uuid4
 
@@ -388,17 +389,20 @@ def get_execution(execution_id: str):
             "Content-Type": "application/json"
         }
 
-        # 2. Consultar el estado del Dag Run
+        # AÑADIR ESTA LÍNEA PARA CODIFICAR EL ID
+        safe_run_id = urllib.parse.quote(dag_run_id)
+
+        # 2. Consultar el estado del Dag Run (USAR safe_run_id)
         run_response = requests.get(
-            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}",
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{safe_run_id}",
             headers=headers
         )
         run_response.raise_for_status()
         airflow_run = run_response.json()
 
-        # 3. Consultar las task instances reales
+        # 3. Consultar las task instances reales (USAR safe_run_id)
         tasks_response = requests.get(
-            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances",
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{safe_run_id}/taskInstances",
             headers=headers
         )
         tasks_response.raise_for_status()
@@ -470,8 +474,10 @@ def get_execution_tasks(execution_id: str):
             "Content-Type": "application/json"
         }
 
+        safe_run_id = urllib.parse.quote(dag_run_id)
+
         response = requests.get(
-            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances",
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{safe_run_id}/taskInstances",
             headers=headers
         )
         response.raise_for_status()
@@ -535,9 +541,11 @@ def get_execution_task_logs(execution_id: str, task_id: str):
             "Content-Type": "application/json"
         }
 
-        # 2. Pedir logs de la task concreta
+        safe_run_id = urllib.parse.quote(dag_run_id)
+
+        # 2. Pedir logs de la task concreta (USAR safe_run_id)
         response = requests.get(
-            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/1",
+            f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{safe_run_id}/taskInstances/{task_id}/logs/1",
             headers=headers
         )
         response.raise_for_status()

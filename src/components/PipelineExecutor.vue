@@ -16,7 +16,7 @@ let statusCheckInterval: any = null;
 
 onMounted(() => {
   loadSimulations();
-  // Preguntamos a Airflow cada 3 segundos
+  // SINCRONIZACIÓN REAL: Pregunta a FastAPI/Airflow cada 3 segundos
   statusCheckInterval = setInterval(checkRunningSimulations, 3000);
 });
 
@@ -31,9 +31,7 @@ const loadSimulations = () => {
       simulationsList.value = JSON.parse(savedSims).sort((a: any, b: any) => {
         return new Date(a.metadata.created_at).getTime() - new Date(b.metadata.created_at).getTime();
       });
-    } catch (e) {
-      console.error("Error parsing simulations", e);
-    }
+    } catch (e) { console.error("Error parsing simulations", e); }
   }
 };
 
@@ -49,26 +47,20 @@ const formatDate = (dateString: string) => {
   return new Date(dateString).toLocaleDateString('en-US', options);
 };
 
-// --- SINCRONIZACIÓN REAL CON AIRFLOW ---
+// LÓGICA DE SINCRONIZACIÓN REAL
 const checkRunningSimulations = async () => {
   let hasChanges = false;
-
   for (const sim of simulationsList.value) {
     if (!sim.execution_id) continue;
-
     try {
       const response = await fetch(`${BACKEND_URL}/executions/${sim.execution_id}`);
       if (response.ok) {
         const data = await response.json();
         let newStatus = data.status;
 
-        if (newStatus && newStatus.toLowerCase() === 'success') {
-          newStatus = 'Finished';
-        } else if (newStatus && newStatus.toLowerCase() === 'queued') {
-          newStatus = 'Ready'; // <--- TRADUCCIÓN A READY
-        } else if (newStatus) {
-          newStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
-        }
+        if (newStatus && newStatus.toLowerCase() === 'success') newStatus = 'Finished';
+        else if (newStatus && newStatus.toLowerCase() === 'queued') newStatus = 'Ready';
+        else if (newStatus) newStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
 
         if (newStatus && sim.status !== newStatus) {
           sim.status = newStatus;
@@ -76,14 +68,9 @@ const checkRunningSimulations = async () => {
           hasChanges = true;
         }
       }
-    } catch (e) {
-      console.error(`Error conectando con Airflow para ${sim.execution_id}:`, e);
-    }
+    } catch (e) {}
   }
-
-  if (hasChanges) {
-    syncDatabase(); 
-  }
+  if (hasChanges) syncDatabase(); 
 };
 
 const filteredSimulations = computed(() => {
@@ -96,126 +83,98 @@ const filteredSimulations = computed(() => {
 });
 
 const toggleSelection = (id: string) => {
-  if (selectedSimulationId.value === id) {
-    selectedSimulationId.value = null;
-  } else {
-    selectedSimulationId.value = id;
-  }
+  if (selectedSimulationId.value === id) selectedSimulationId.value = null;
+  else selectedSimulationId.value = id;
 };
 
-const selectedSim = computed(() => 
-  simulationsList.value.find(s => s.simulation_id === selectedSimulationId.value)
-);
+const selectedSim = computed(() => simulationsList.value.find(s => s.simulation_id === selectedSimulationId.value));
+const currentExecutionStatus = computed(() => (selectedSim.value?.status || '').toLowerCase());
 
-const currentExecutionStatus = computed(() => {
-  return (selectedSim.value?.status || '').toLowerCase();
-});
-
+// Permitimos pulsar Play cuando esté Paused o Ready
 const canPlay = computed(() => ['paused', 'ready'].includes(currentExecutionStatus.value));
 const canPause = computed(() => currentExecutionStatus.value === 'running');
 const canStop = computed(() => ['running', 'paused'].includes(currentExecutionStatus.value));
-// El botón Restart y Play se deshabilitan si ya ha terminado para evitar el "efecto temporizador"
-const canRestart = computed(() => false); 
-const canDelete = computed(() => ['ready', 'success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
+const canRestart = computed(() => false); // Deshabilitado para no causar errores de re-ejecución
+const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
 const handlePlay = async () => {
   if (canPlay.value && selectedSim.value) {
     try {
-      // 1. Buscamos el diseño del pipeline guardado en local
       const pId = selectedSim.value.pipeline_id || selectedSim.value.pipeline_name;
+      let pipeline = undefined;
+
       const db1 = JSON.parse(localStorage.getItem('pipelines_user_db') || '[]');
       const db2 = JSON.parse(localStorage.getItem('pipelines_db') || '[]');
-      const allPipelines = [...db1, ...db2];
-      
-      const pipeline = allPipelines.find((p: any) => p.pipeline_id === pId || p.name === pId);
-      
+      const allLocal = [...db1, ...db2];
+      pipeline = allLocal.find((p: any) => p.pipeline_id === pId || p.name === pId);
+
       if (!pipeline) {
-        alert("No se encontró el diseño del pipeline para esta simulación.");
+        try {
+          const res = await fetch(`${BACKEND_URL}/pipelines/all`);
+          if (res.ok) {
+            const data = await res.json();
+            const backendPipes = Array.isArray(data) ? data : Object.entries(data).map(([k, v]:any) => ({...v, pipeline_id: v.pipeline_id || v.name || k}));
+            pipeline = backendPipes.find((p: any) => p.pipeline_id === pId || p.name === pId);
+          }
+        } catch (e) {}
+      }
+
+      if (!pipeline) {
+        alert("No se encontró el diseño del pipeline ni en local ni en el servidor.");
         return;
       }
 
-      // 2. Preparamos la carga útil (payload)
       const rawNodes = pipeline.pipeline_nodes || pipeline.nodes || [];
-      const nodesPayload = rawNodes.map((node: any) => ({
-        id: String(node.instanceId || node.id || node.node_id),
-        modelId: node.id || node.node_type || node.modelId
-      }));
-
+      const nodesPayload = rawNodes.map((n: any) => ({ id: String(n.instanceId || n.id || n.node_id), modelId: n.id || n.node_type || n.modelId }));
       const rawEdges = pipeline.pipeline_connections || pipeline.edges || [];
-      const edgesPayload = rawEdges.map((conn: any) => ({
-        source: String(conn.source || conn.source_node_id),
-        target: String(conn.target || conn.target_node_id)
-      }));
+      const edgesPayload = rawEdges.map((c: any) => ({ source: String(c.source || c.source_node_id), target: String(c.target || c.target_node_id) }));
 
-      // 3. Disparamos a FastAPI
-      const response = await fetch(`${BACKEND_URL}/executions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pipelineName: pId,
-          nodes: nodesPayload,
-          edges: edgesPayload
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`La ejecución falló: ${response.status}`);
+      // BUCLE ANTI-404
+      let executionResult = null;
+      for (let i = 0; i < 6; i++) {
+        try {
+          const response = await fetch(`${BACKEND_URL}/executions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pipelineName: pId, nodes: nodesPayload, edges: edgesPayload })
+          });
+          if (response.ok) {
+            executionResult = await response.json();
+            break; 
+          }
+        } catch (e) {}
+        await new Promise(resolve => setTimeout(resolve, 5000));
       }
 
-      const executionResult = await response.json();
+      if (!executionResult) throw new Error("Airflow no respondió.");
 
-      // 4. Actualizamos el estado real
       selectedSim.value.execution_id = executionResult.execution_id;
       selectedSim.value.status = 'Running';
-      if (selectedSim.value.metadata) {
-        selectedSim.value.metadata.updated_at = new Date().toISOString();
-      }
-
+      if (selectedSim.value.metadata) selectedSim.value.metadata.updated_at = new Date().toISOString();
       syncDatabase();
 
     } catch (error) {
-      console.error('Error al iniciar la ejecución:', error);
-      alert('Fallo al conectar con el backend para iniciar Airflow. Comprueba la consola.');
+      alert('Airflow aún no está listo o hubo un error de conexión. Revisa la consola.');
     }
   }
 };
 
-const handlePause = () => {
-  if (canPause.value && selectedSim.value) {
-    selectedSim.value.status = 'Paused';
-    syncDatabase();
-  }
-};
+const handlePause = () => { if (canPause.value && selectedSim.value) { selectedSim.value.status = 'Paused'; syncDatabase(); } };
+const handleStop = () => { if (canStop.value && selectedSim.value) { selectedSim.value.status = 'Aborted'; syncDatabase(); } };
+const handleRestart = () => { alert("Reiniciar desde cero requiere crear una nueva simulación."); };
 
-const handleStop = () => {
-  if (canStop.value && selectedSim.value) {
-    selectedSim.value.status = 'Aborted';
-    syncDatabase();
-  }
-};
-
-const handleRestart = () => {
-  alert("Para reiniciar una simulación terminada, créala de nuevo desde el Design. Airflow ya completó esta ejecución.");
-};
-
-const goToDetails = (id: string) => {
-  router.push(`/execution/simulations/${id}`);
-};
+const goToDetails = (id: string) => router.push(`/execution/simulations/${id}`);
 
 const handleDelete = () => {
   if (canDelete.value && selectedSim.value) {
     const idToDelete = selectedSimulationId.value; 
-    const isConfirmed = confirm(`Are you sure you want to delete ${idToDelete}?`);
-    
-    if (isConfirmed) {
+    if (confirm(`Are you sure you want to delete ${idToDelete}?`)) {
       simulationsList.value = simulationsList.value.filter(s => s.simulation_id !== idToDelete);
       selectedSimulationId.value = null;
       syncDatabase();
-
       toastSimulationId.value = idToDelete as string;
       toastAction.value = 'deleted';
       showToast.value = true;
-
       setTimeout(() => { showToast.value = false; }, 3500);
     }
   }

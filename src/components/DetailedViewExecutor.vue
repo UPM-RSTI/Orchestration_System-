@@ -12,12 +12,10 @@ const pipeline = ref<any>(null);
 const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
 const executionData = ref<any>(null);
 
-// Mario 4/5/26
 const selectedTaskId = ref<string | null>(null);
 const executionLogs = ref<any[]>([]);
 const logsLoading = ref(false);
 
-// Reloj interno para animar el progreso
 const currentTime = ref(Date.now());
 let timer: any = null;
 let executionPoller: any = null;
@@ -35,10 +33,8 @@ const loadExecutionData = async (executionId: string) => {
 const loadTaskLogs = async (executionId: string, taskId: string) => {
   try {
     logsLoading.value = true;
-
     const response = await fetch(`${BACKEND_URL}/executions/${executionId}/logs/${taskId}`);
     if (!response.ok) throw new Error(`Error loading logs: ${response.status}`);
-
     const data = await response.json();
     executionLogs.value = data.log_lines || [];
   } catch (error) {
@@ -49,12 +45,31 @@ const loadTaskLogs = async (executionId: string, taskId: string) => {
   }
 };
 
-/*const buildExpectedTaskId = (node: any) => {
-  const modelPart = node.node_type || node.modelId || node.id;
-  const nodePart = node.node_id || node.instanceId || node.id;
-  return `ejecutar_${modelPart}_${nodePart}`;
+// --- RADAR EN TIEMPO REAL ---
+let pollingInterval: ReturnType<typeof setInterval> | null = null;
+
+const startPolling = () => {
+  if (pollingInterval) return; 
+  pollingInterval = setInterval(async () => {
+    if (simulation.value && simulation.value.execution_id) {
+      console.log("📡 Consultando estado en tiempo real...");
+      await loadExecutionData(simulation.value.execution_id);
+      
+      const estadoActual = (simulation.value.status || '').toLowerCase();
+      if (['success', 'finished', 'failed', 'error'].includes(estadoActual)) {
+        stopPolling();
+      }
+    }
+  }, 3000); 
 };
-*/
+
+const stopPolling = () => {
+  if (pollingInterval) {
+    clearInterval(pollingInterval);
+    pollingInterval = null;
+    console.log("🛑 Radar detenido.");
+  }
+};
 
 const buildExpectedTaskId = (node: any) => {
   const modelPart = node.node_type || node.modelId || node.id;
@@ -62,16 +77,14 @@ const buildExpectedTaskId = (node: any) => {
   const shortNodePart = rawNodePart.slice(-4);
   return `ejecutar_${modelPart}_${shortNodePart}`;
 };
+
 const selectNodeAndLoadLogs = async (node: any) => {
   if (!simulation.value?.execution_id) return;
-
   const taskId = buildExpectedTaskId(node);
   selectedTaskId.value = taskId;
-
   await loadTaskLogs(simulation.value.execution_id, taskId);
 };
 
-// --- Función a prueba de bombas para descargar el diseño del Pipeline ---
 const loadPipelineData = async (pId: string) => {
   try {
     let backendPipes: any[] = [];
@@ -79,22 +92,16 @@ const loadPipelineData = async (pId: string) => {
       const res = await fetch(`${BACKEND_URL}/pipelines/all`);
       if (res.ok) {
         const data = await res.json();
-        
-        // EL ARREGLO MAESTRO: Si es un diccionario, rescatamos la "llave" y la metemos como ID
         if (Array.isArray(data)) {
           backendPipes = data;
         } else {
-          backendPipes = Object.entries(data).map(([key, value]: [string, any]) => {
-            return {
-              ...value,
-              pipeline_id: value.pipeline_id || value.name || key 
-            };
-          });
+          backendPipes = Object.entries(data).map(([key, value]: [string, any]) => ({
+            ...value,
+            pipeline_id: value.pipeline_id || value.name || key 
+          }));
         }
       }
-    } catch (e) {
-      console.warn("No se pudo conectar al backend para leer pipelines.");
-    }
+    } catch (e) { console.warn("No se pudo conectar al backend."); }
 
     let localPipes: any[] = [];
     try {
@@ -104,11 +111,7 @@ const loadPipelineData = async (pId: string) => {
     } catch(e) {}
 
     const allPipelines = [...localPipes, ...backendPipes];
-    
-    pipeline.value = allPipelines.find(p => 
-      p && ((p.pipeline_id === pId) || (p.name === pId))
-    ) || null;
-
+    pipeline.value = allPipelines.find(p => p && ((p.pipeline_id === pId) || (p.name === pId))) || null;
   } catch (error) {
     console.error("Error cargando la definición del pipeline:", error);
   }
@@ -128,9 +131,6 @@ onMounted(async () => {
 
   if (simulation.value?.execution_id) {
     await loadExecutionData(simulation.value.execution_id);
-    executionPoller = setInterval(async () => {
-      await loadExecutionData(simulation.value.execution_id);
-    }, 3000);
   }
 
   const pId = simulation.value?.pipeline_id || simulation.value?.pipeline_name;
@@ -142,19 +142,20 @@ onMounted(async () => {
     await selectNodeAndLoadLogs(actualPipelineNodes.value[0]);
   }
 
-  timer = setInterval(() => {
-    currentTime.value = Date.now();
-  }, 1000);
+  timer = setInterval(() => { currentTime.value = Date.now(); }, 1000);
+  
+  if (simulation.value?.status === 'Running') {
+    startPolling();
+  }
 });
 
 onUnmounted(() => {
   if (timer) clearInterval(timer);
   if (executionPoller) clearInterval(executionPoller);
+  stopPolling();
 });
 
-const goToDesign = () => {
-  router.push('/');
-};
+const goToDesign = () => router.push('/');
 
 const syncDatabase = () => {
   const savedSims = localStorage.getItem('simulations_db');
@@ -168,18 +169,14 @@ const syncDatabase = () => {
   }
 };
 
-// --- ESTADOS TRADUCIDOS PARA LA UI ---
 const displayExecutionStatus = computed(() => {
   const rawStatus = executionData.value?.status || simulation.value?.status || 'Paused';
   if (rawStatus.toLowerCase() === 'success') return 'Finished';
   if (rawStatus.toLowerCase() === 'queued') return 'Ready';
-  
   return rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
 });
 
-const currentExecutionStatus = computed(() => {
-  return (executionData.value?.status || simulation.value?.status || '').toLowerCase();
-});
+const currentExecutionStatus = computed(() => (executionData.value?.status || simulation.value?.status || '').toLowerCase());
 
 const canPlay = computed(() => ['paused', 'ready'].includes(currentExecutionStatus.value));
 const canPause = computed(() => currentExecutionStatus.value === 'running');
@@ -190,7 +187,6 @@ const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'fa
 const handlePlay = async () => {
   if (canPlay.value && simulation.value) {
     try {
-      // 1. Preparamos los nodos y flechas para FastAPI
       const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
         id: String(node.instanceId || node.id || node.node_id),
         modelId: node.id || node.node_type || node.modelId
@@ -202,42 +198,48 @@ const handlePlay = async () => {
         target: String(conn.target || conn.target_node_id)
       }));
 
-      // 2. Disparamos la ejecución en FastAPI (esto despierta a Airflow)
-      const response = await fetch(`${BACKEND_URL}/executions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pipelineName: simulation.value.pipeline_id || simulation.value.pipeline_name,
-          nodes: nodesPayload,
-          edges: edgesPayload
-        })
-      });
+      // BUCLE ANTI-404 MÁGICO
+      let executionResult = null;
+      for (let i = 0; i < 6; i++) {
+        try {
+          const response = await fetch(`${BACKEND_URL}/executions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pipelineName: simulation.value.pipeline_id || simulation.value.pipeline_name,
+              nodes: nodesPayload,
+              edges: edgesPayload
+            })
+          });
 
-      if (!response.ok) {
-        throw new Error(`La ejecución falló: ${response.status}`);
+          if (response.ok) {
+            executionResult = await response.json();
+            break; 
+          }
+          console.warn(`Airflow asimilando el DAG (Intento ${i + 1}/6)...`);
+        } catch (e) {
+          console.warn(`Esperando a la red (Intento ${i + 1}/6)...`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 5000));
       }
 
-      const executionResult = await response.json();
+      if (!executionResult) throw new Error("Airflow no respondió tras 30 segundos.");
 
-      // 3. ¡Éxito! Guardamos el ID real de Airflow en nuestra simulación
       simulation.value.execution_id = executionResult.execution_id;
-      simulation.value.status = 'Running'; // Visualmente lo ponemos en Running
-      
-      if (simulation.value.metadata) {
-        simulation.value.metadata.updated_at = new Date().toISOString();
-      }
+      simulation.value.status = 'Running'; 
+      if (simulation.value.metadata) simulation.value.metadata.updated_at = new Date().toISOString();
 
-      syncDatabase(); // Guardamos en memoria local
-      
-      // Forzamos una lectura inmediata para que empiecen a bajar los logs
+      syncDatabase(); 
       await loadExecutionData(simulation.value.execution_id);
+      startPolling();
 
     } catch (error) {
       console.error('Error al iniciar la ejecución:', error);
-      alert('Fallo al conectar con el backend para iniciar Airflow. Comprueba la consola.');
+      alert('Airflow aún no está listo para ejecutar esta simulación. Por favor, reintenta en unos segundos.');
     }
   }
 };
+
 const handlePause = () => { if (canPause.value) { simulation.value.status = 'Paused'; syncDatabase(); } };
 const handleStop = () => { if (canStop.value) { simulation.value.status = 'Aborted'; syncDatabase(); } };
 const handleRestart = () => { 
@@ -249,14 +251,10 @@ const handleRestart = () => {
 };
 const handleDelete = () => {
   if (canDelete.value) {
-    const isConfirmed = confirm(`Are you sure you want to delete ${simulationId}?`);
-    if (isConfirmed) {
-      const savedSims = localStorage.getItem('simulations_db');
-      if (savedSims) {
-        let sims = JSON.parse(savedSims);
-        sims = sims.filter((s: any) => s.simulation_id !== simulationId);
-        localStorage.setItem('simulations_db', JSON.stringify(sims));
-      }
+    if (confirm(`Are you sure you want to delete ${simulationId}?`)) {
+      let sims = JSON.parse(localStorage.getItem('simulations_db') || '[]');
+      sims = sims.filter((s: any) => s.simulation_id !== simulationId);
+      localStorage.setItem('simulations_db', JSON.stringify(sims));
       router.push('/execution/simulations');
     }
   }
@@ -265,80 +263,52 @@ const handleDelete = () => {
 const executionStepStatusMap = computed(() => {
   const statusMap: Record<string, string> = {};
   if (!executionData.value?.steps) return statusMap;
-
   executionData.value.steps.forEach((step: any) => {
     if (step.task_id) statusMap[step.task_id] = step.state;
   });
-
   return statusMap;
 });
 
 const getNodeStatusClass = (node: any) => {
   if (!node) return '';
-
   const expectedTaskId = buildExpectedTaskId(node);
   const status = executionStepStatusMap.value[expectedTaskId];
-
   if (!status) return '';
-
   const s = status.toLowerCase();
-
   if (s === 'success' || s === 'finished') return 'success';
   if (s === 'running') return 'running';
   if (s === 'failed' || s === 'error') return 'failed';
   if (s === 'queued' || s === 'ready') return 'ready';
-
   return '';
 };
 
-// --- CONTROLES DEL CANVAS ---
 const showSearch = ref(false);
 const canvasSearchQuery = ref('');
-
-// Nueva variable reactiva para controlar el nivel de zoom
 const zoomLevel = ref(1);
-// Referencia al panel completo para poder ponerlo en pantalla grande
 const canvasPanelRef = ref<HTMLElement | null>(null);
 
-const handleHelpAlert = () => { 
-  alert('Este lienzo muestra la ejecución en tiempo real de tu pipeline. Pulsa en un nodo para ver sus logs a la derecha.'); 
-};
-
-// Incrementa y reduce la escala CSS (limitado entre 0.4x y 2x)
+const handleHelpAlert = () => alert('Este lienzo muestra la ejecución en tiempo real de tu pipeline. Pulsa en un nodo para ver sus logs a la derecha.');
 const zoomIn = () => { if (zoomLevel.value < 2) zoomLevel.value += 0.1; };
 const zoomOut = () => { if (zoomLevel.value > 0.4) zoomLevel.value -= 0.1; };
-
-// Usa la API nativa del navegador para Pantalla Completa
 const toggleFullscreen = () => {
-  if (!document.fullscreenElement) {
-    canvasPanelRef.value?.requestFullscreen().catch(err => {
-      console.warn(`Error intentando pantalla completa: ${err.message}`);
-    });
-  } else {
-    document.exitFullscreen();
-  }
+  if (!document.fullscreenElement) canvasPanelRef.value?.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
 };
 
 const aggregatedData = computed(() => {
   const data = { inputs: [] as string[], outputs: [] as string[], params: [] as string[] };
   if (actualPipelineNodes.value.length === 0) return data;
-
   actualPipelineNodes.value.forEach((node: any) => {
     if (node.inputs) data.inputs.push(...node.inputs);
     if (node.outputs) data.outputs.push(...node.outputs);
-    if (node.parameters || node.node_parameters) {
-      data.params.push(...Object.keys(node.parameters || node.node_parameters));
-    }
+    if (node.parameters || node.node_parameters) data.params.push(...Object.keys(node.parameters || node.node_parameters));
   });
-
   data.inputs = data.inputs.filter((item, index) => data.inputs.indexOf(item) === index);
   data.outputs = data.outputs.filter((item, index) => data.outputs.indexOf(item) === index);
   data.params = data.params.filter((item, index) => data.params.indexOf(item) === index);
-  
   if (data.inputs.length === 0) data.inputs = ['Threat Likelihood vectors'];
   if (data.outputs.length === 0) data.outputs = ['Risk Matrix'];
   if (data.params.length === 0) data.params = ['CIA weights', 'CVSS means'];
-
   return data;
 });
 </script>
