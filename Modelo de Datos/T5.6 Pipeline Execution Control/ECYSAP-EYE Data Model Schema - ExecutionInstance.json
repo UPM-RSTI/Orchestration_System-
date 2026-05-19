@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecutionInstance",
+  "description": "El registro maestro en base de datos de una ejecución concreta de un pipeline.",
+  "type": "object",
+  "required": [
+    "execution_id",
+    "pipeline_id",
+    "status",
+    "airflow_run_id"
+  ],
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "description": "UUID único de esta ejecución generada por el backend."
+    },
+    "airflow_run_id": {
+      "type": "string",
+      "description": "El ID de ejecución que devuelve Airflow al hacerle el trigger. Une tu BD con Airflow."
+    },
+    "pipeline_id": {
+      "type": "string",
+      "description": "El nombre o ID del DAG/Grafo que se está ejecutando."
+    },
+    "pipeline_name": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["Ready", "Running", "Finished", "Error", "Paused", "Aborted"],
+      "description": "Estado global de la ejecución."
+    },
+    "problem_id": { "type": "string" },
+    "mission_characterization_id": { "type": "string" },
+    "baseline_mission": { "type": "string" },
+    "operation_level": { "type": "string" },
+    "alternatives": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "excursions": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "nodes_state": {
+      "type": "object",
+      "description": "Diccionario clave-valor con la foto fija de cómo va cada caja. Clave: node_id.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["Running", "Success", "Failed"]
+          },
+          "resultado_parcial": {
+            "description": "El último valor devuelto por Kafka para esa caja.",
+            "type": ["number", "string", "object", "null"]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "created_at": { "type": "string", "format": "date-time" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": "string", "format": "date-time" },
+        "created_by": { "type": "string" }
+      }
+    }
+  }
+}

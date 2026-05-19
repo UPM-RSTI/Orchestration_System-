@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "KafkaResponse",
+  "description": "El informe que los modelos devuelven al topic global para que Airflow avance.",
+  "type": "object",
+  "required": ["simulation_id", "node_id", "model_id", "status"],
+  "properties": {
+    "simulation_id": { "type": "string" },
+    "node_id": { "type": "string" },
+    "model_id": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["success", "failed"]
+    },
+    "resultado_calculado": {
+      "description": "El output matemático o de datos del modelo, que Airflow guardará en XCom.",
+      "type": ["number", "string", "object", "null"]
+    },
+    "message": { "type": "string" },
+    "error_details": { "type": "string" }
+  }
+}

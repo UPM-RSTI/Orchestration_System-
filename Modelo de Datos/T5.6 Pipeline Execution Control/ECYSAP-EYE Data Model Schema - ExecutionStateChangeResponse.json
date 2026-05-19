@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecutionStateChangeResponse",
+  "description": "Notifica cambios de estado globales de la simulación entera.",
+  "type": "object",
+  "required": [
+    "execution_id",
+    "current_status",
+    "timestamp"
+  ],
+  "properties": {
+    "execution_id": {
+      "$ref": "ExecutionInstance.json#/properties/execution_id"
+    },
+    "current_status": {
+      "type": "string",
+      "enum": ["Ready", "Running", "Success", "Failed", "Paused", "Aborted"]
+    },
+    "previous_status": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string",
+      "description": "Mensaje de alto nivel (ej. 'Pipeline completado exitosamente')."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
