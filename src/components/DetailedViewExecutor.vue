@@ -48,7 +48,7 @@ const loadTaskLogs = async (executionId: string, taskId: string) => {
 // --- RADAR EN TIEMPO REAL ---
 let pollingInterval: ReturnType<typeof setInterval> | null = null;
 
-const startPolling = () => {
+/*const startPolling = () => {
   if (pollingInterval) return; 
   pollingInterval = setInterval(async () => {
     if (simulation.value && simulation.value.execution_id) {
@@ -57,6 +57,23 @@ const startPolling = () => {
       
       const estadoActual = (simulation.value.status || '').toLowerCase();
       if (['success', 'finished', 'failed', 'error'].includes(estadoActual)) {
+        stopPolling();
+      }
+    }
+  }, 3000); 
+};
+*/
+const startPolling = () => {
+  if (pollingInterval) return; 
+
+  pollingInterval = setInterval(async () => {
+    if (simulation.value && simulation.value.execution_id) {
+      console.log("📡 Consultando estado en tiempo real...");
+      await loadExecutionData(simulation.value.execution_id);
+      
+      const estadoActual = currentExecutionStatus.value;
+
+      if (['success', 'failed', 'aborted'].includes(estadoActual)) {
         stopPolling();
       }
     }
@@ -144,7 +161,7 @@ onMounted(async () => {
 
   timer = setInterval(() => { currentTime.value = Date.now(); }, 1000);
   
-  if (simulation.value?.status === 'Running') {
+  if (simulation.value?.status === 'running') {
     startPolling();
   }
 });
@@ -169,14 +186,28 @@ const syncDatabase = () => {
   }
 };
 
+
 const displayExecutionStatus = computed(() => {
+  const s = currentExecutionStatus.value;
+
+  if (s === 'ready') return 'Ready';
+  if (s === 'running') return 'Running';
+  if (s === 'success') return 'Success';
+  if (s === 'failed') return 'Failed';
+  if (s === 'paused') return 'Paused';
+  if (s === 'aborted') return 'Aborted';
+
+  return 'Ready';
+});
+
+/*const displayExecutionStatus = computed(() => {
   const rawStatus = executionData.value?.status || simulation.value?.status || 'Paused';
   if (rawStatus.toLowerCase() === 'success') return 'Finished';
   if (rawStatus.toLowerCase() === 'queued') return 'Ready';
   return rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
 });
-
-const currentExecutionStatus = computed(() => (executionData.value?.status || simulation.value?.status || '').toLowerCase());
+*/
+/*const currentExecutionStatus = computed(() => (executionData.value?.status || simulation.value?.status || '').toLowerCase());
 
 const canPlay = computed(() => ['paused', 'ready'].includes(currentExecutionStatus.value));
 const canPause = computed(() => currentExecutionStatus.value === 'running');
@@ -184,7 +215,26 @@ const canStop = computed(() => ['running', 'paused'].includes(currentExecutionSt
 const canRestart = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 const canDelete = computed(() => ['success', 'finished', 'aborted', 'error', 'failed'].includes(currentExecutionStatus.value));
 
-const handlePlay = async () => {
+*/
+const normalizeStatus = (status: string | undefined | null) => {
+  const s = (status || '').toLowerCase();
+  if (s === 'ready' || s === 'queued') return 'ready';
+  if (s === 'running') return 'running';
+  if (s === 'success' || s === 'finished') return 'success';
+  if (s === 'failed' || s === 'error') return 'failed';
+  if (s === 'paused') return 'paused';
+  if (s === 'aborted' || s === 'stopped') return 'aborted';
+  return s;
+};
+
+  const currentExecutionStatus = computed(() => { return normalizeStatus(executionData.value?.status || simulation.value?.status);});
+  const canPlay = computed(() =>['ready', 'paused'].includes(currentExecutionStatus.value));
+  const canPause = computed(() =>currentExecutionStatus.value === 'running');
+  const canStop = computed(() =>['running', 'paused'].includes(currentExecutionStatus.value));
+  const canRestart = computed(() =>['success', 'failed', 'aborted'].includes(currentExecutionStatus.value));
+  const canDelete = computed(() =>['success', 'failed', 'aborted'].includes(currentExecutionStatus.value));
+
+/*const handlePlay = async () => {
   if (canPlay.value && simulation.value) {
     try {
       const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
@@ -239,16 +289,247 @@ const handlePlay = async () => {
     }
   }
 };
+*/
+const handlePlay = async () => {
+  if (!simulation.value) return;
 
-const handlePause = () => { if (canPause.value) { simulation.value.status = 'Paused'; syncDatabase(); } };
-const handleStop = () => { if (canStop.value) { simulation.value.status = 'Aborted'; syncDatabase(); } };
-const handleRestart = () => { 
+  // CASO 1: si la ejecución está pausada, Play actúa como Resume.
+  // No crea una ejecución nueva. Solo cambia control_state de Paused a Running en el backend.
+  if (currentExecutionStatus.value === 'paused' && simulation.value.execution_id) {
+    try {
+      const response = await fetch(`${BACKEND_URL}/executions/${simulation.value.execution_id}/resume`, {
+        method: 'POST'
+      });
+
+      if (!response.ok) {
+        throw new Error(`Resume failed: ${response.status}`);
+      }
+
+      simulation.value.status = 'Running';
+
+      if (simulation.value.metadata) {
+        simulation.value.metadata.updated_at = new Date().toISOString();
+      }
+
+      syncDatabase();
+      await loadExecutionData(simulation.value.execution_id);
+      startPolling();
+
+    } catch (error) {
+      console.error('Error resuming execution:', error);
+      alert('No se pudo reanudar la ejecución.');
+    }
+
+    return;
+  }
+
+  // CASO 2: si está Ready, crea una ejecución nueva como ya hacía antes.
+  if (canPlay.value) {
+    try {
+      const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+        id: String(node.instanceId || node.id || node.node_id),
+        modelId: node.id || node.node_type || node.modelId
+      }));
+
+      const rawEdges = pipeline.value?.pipeline_connections || pipeline.value?.edges || [];
+      const edgesPayload = rawEdges.map((conn: any) => ({
+        source: String(conn.source || conn.source_node_id),
+        target: String(conn.target || conn.target_node_id)
+      }));
+
+      // BUCLE ANTI-404 MÁGICO
+      let executionResult = null;
+      for (let i = 0; i < 6; i++) {
+        try {
+          const response = await fetch(`${BACKEND_URL}/executions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pipelineName: simulation.value.pipeline_id || simulation.value.pipeline_name,
+              nodes: nodesPayload,
+              edges: edgesPayload
+            })
+          });
+
+          if (response.ok) {
+            executionResult = await response.json();
+            break;
+          }
+
+          console.warn(`Airflow asimilando el DAG (Intento ${i + 1}/6)...`);
+        } catch (e) {
+          console.warn(`Esperando a la red (Intento ${i + 1}/6)...`);
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 5000));
+      }
+
+      if (!executionResult) {
+        throw new Error("Airflow no respondió tras 30 segundos.");
+      }
+
+      simulation.value.execution_id = executionResult.execution_id;
+      simulation.value.status = 'Running';
+
+      if (simulation.value.metadata) {
+        simulation.value.metadata.updated_at = new Date().toISOString();
+      }
+
+      syncDatabase();
+      await loadExecutionData(simulation.value.execution_id);
+      startPolling();
+
+    } catch (error) {
+      console.error('Error al iniciar la ejecución:', error);
+      alert('Airflow aún no está listo para ejecutar esta simulación. Por favor, reintenta en unos segundos.');
+    }
+  }
+};
+
+//const handlePause = () => { if (canPause.value) { simulation.value.status = 'Paused'; syncDatabase(); } };
+const handlePause = async () => {
+  if (!canPause.value || !simulation.value?.execution_id) return;
+
+  try {
+    const response = await fetch(`${BACKEND_URL}/executions/${simulation.value.execution_id}/pause`, {
+      method: 'POST'
+    });
+
+    if (!response.ok) {
+      throw new Error(`Pause failed: ${response.status}`);
+    }
+
+    simulation.value.status = 'Paused';
+
+    if (simulation.value.metadata) {
+      simulation.value.metadata.updated_at = new Date().toISOString();
+    }
+
+    syncDatabase();
+    await loadExecutionData(simulation.value.execution_id);
+
+  } catch (error) {
+    console.error('Error pausing execution:', error);
+    alert('No se pudo pausar la ejecución.');
+  }
+};
+
+
+
+//const handleStop = () => { if (canStop.value) { simulation.value.status = 'Aborted'; syncDatabase(); } };
+const handleStop = async () => {
+  if (!canStop.value || !simulation.value?.execution_id) return;
+
+  const isConfirmed = confirm('Are you sure you want to stop this execution?');
+  if (!isConfirmed) return;
+
+  try {
+    const response = await fetch(`${BACKEND_URL}/executions/${simulation.value.execution_id}/stop`, {
+      method: 'POST'
+    });
+
+    if (!response.ok) {
+      throw new Error(`Stop failed: ${response.status}`);
+    }
+
+    simulation.value.status = 'Aborted';
+
+    if (simulation.value.metadata) {
+      simulation.value.metadata.updated_at = new Date().toISOString();
+    }
+
+    syncDatabase();
+    await loadExecutionData(simulation.value.execution_id);
+    stopPolling();
+
+  } catch (error) {
+    console.error('Error stopping execution:', error);
+    alert('No se pudo detener la ejecución.');
+  }
+};
+
+
+
+
+/*const handleRestart = () => { 
   if (canRestart.value) { 
     simulation.value.status = 'Running'; 
     if (simulation.value.metadata) simulation.value.metadata.updated_at = new Date().toISOString();
     syncDatabase(); 
   } 
 };
+*/
+const handleRestart = async () => {
+  if (!canRestart.value || !simulation.value) return;
+
+  const isConfirmed = confirm('Are you sure you want to restart this execution?');
+  if (!isConfirmed) return;
+
+  try {
+    const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+      id: String(node.instanceId || node.id || node.node_id),
+      modelId: node.id || node.node_type || node.modelId
+    }));
+
+    const rawEdges = pipeline.value?.pipeline_connections || pipeline.value?.edges || [];
+    const edgesPayload = rawEdges.map((conn: any) => ({
+      source: String(conn.source || conn.source_node_id),
+      target: String(conn.target || conn.target_node_id)
+    }));
+
+    let executionResult = null;
+
+    for (let i = 0; i < 6; i++) {
+      try {
+        const response = await fetch(`${BACKEND_URL}/executions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pipelineName: simulation.value.pipeline_id || simulation.value.pipeline_name,
+            nodes: nodesPayload,
+            edges: edgesPayload
+          })
+        });
+
+        if (response.ok) {
+          executionResult = await response.json();
+          break;
+        }
+
+        console.warn(`Airflow asimilando el DAG para restart (Intento ${i + 1}/6)...`);
+      } catch (e) {
+        console.warn(`Esperando a la red para restart (Intento ${i + 1}/6)...`);
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+
+    if (!executionResult) {
+      throw new Error('Airflow no respondió tras 30 segundos.');
+    }
+
+    simulation.value.execution_id = executionResult.execution_id;
+    simulation.value.status = 'Running';
+
+    selectedTaskId.value = null;
+    executionLogs.value = [];
+
+    if (simulation.value.metadata) {
+      simulation.value.metadata.updated_at = new Date().toISOString();
+    }
+
+    syncDatabase();
+    await loadExecutionData(simulation.value.execution_id);
+    startPolling();
+
+  } catch (error) {
+    console.error('Error restarting execution:', error);
+    alert('No se pudo reiniciar la ejecución.');
+  }
+};
+
+
+
 const handleDelete = () => {
   if (canDelete.value) {
     if (confirm(`Are you sure you want to delete ${simulationId}?`)) {
@@ -540,11 +821,16 @@ const aggregatedData = computed(() => {
 /* SOBREESCRITURAS DE CSS Y MEJORAS DE DISEÑO */
 
 /* Estado "Finished" (Verde fuerte con texto blanco) */
-.status-badge.finished {
+/*.status-badge.finished {
   background-color: #5A9D22 !important;
   color: #FFFFFF !important;
 }
-
+*/
+/* Estado "Success" */
+.status-badge.success {
+  background-color: #5A9D22 !important;
+  color: #FFFFFF !important;
+}
 
 .status-badge.ready {
   background-color: #A855F7 !important; /* Morado fuerte */

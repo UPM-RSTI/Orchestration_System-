@@ -14,7 +14,7 @@
     "model_id": { "type": "string" },
     "action": {
       "type": "string",
-      "enum": ["start", "stop", "pause"]
+      "enum": ["start", "stop"]
     },
     "valor_entrada": {
       "description": "El XCom recuperado del nodo anterior (puede ser cualquier cosa de momento hasta saber modelos).",

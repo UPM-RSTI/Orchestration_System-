@@ -14,7 +14,7 @@
     },
     "current_status": {
       "type": "string",
-      "enum": ["Ready", "Running", "Success", "Failed", "Paused", "Aborted"]
+      "enum": ["Ready", "Running", "Finished", "Error", "Paused", "Aborted"]
     },
     "previous_status": {
       "type": "string"

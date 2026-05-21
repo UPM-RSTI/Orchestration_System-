@@ -226,33 +226,6 @@ def create_pipeline(payload: PipelineCreateRequest):
 def get_all_pipelines():
     return PIPELINES_DB
 
-# @app.post("/executions")
-# def create_execution(payload: ExecutionCreateRequest):
-#     execution_id = str(uuid4())
-
-#     execution = {
-#         "execution_id": execution_id,
-#         "pipeline_name": payload.pipelineName,
-#         "status": "queued",
-#         "progress_pct": 0,
-#         "steps": [
-#             {
-#                 "id": node.id,
-#                 "modelId": node.modelId,
-#                 "status": "queued"
-#             }
-#             for node in payload.nodes
-#         ],
-#         "n_nodes": len(payload.nodes),
-#         "n_edges": len(payload.edges),
-#     }
-
-#     EXECUTIONS_DB[execution_id] = execution
-
-#     return {
-#         "message": "Execution created",
-#         **execution
-#     }
 
 # ---------------------------------------------------------
 # ENDPOINT QUE USARÁ AIRFLOW PARA EJECUTAR PIPELINES
@@ -305,7 +278,21 @@ def create_execution(payload: ExecutionCreateRequest):
         "pipeline_name": payload.pipelineName,
         "dag_id": dag_id,
         "dag_run_id": dag_run_id,
+
+        # status representa el estado visible/general de la ejecución.
+        # Normalmente se actualizará con el estado real que devuelve Airflow:
+        # running, success, failed, etc.
         "status": "Running" if dag_run_id else "Error",
+
+
+        # control_state representa la orden manual enviada desde el frontend.
+        # Se usa para controlar Pause, Resume y Stop sin mezclarlo con
+        # el estado real de Airflow.
+        # Running -> la ejecución puede continuar
+        # Paused  -> Airflow debe esperar antes de lanzar el siguiente modelo
+        # Aborted -> Airflow debe detener el workflow
+        "control_state": "Running" if dag_run_id else "Error",
+
         "progress_pct": 0,
         "steps": [
             {
@@ -326,25 +313,6 @@ def create_execution(payload: ExecutionCreateRequest):
         **execution
     }
 
-# ---------------------------------------------------------
-# ENDPOINT ANTIGUO PARA CONSULTAR UNA EJECUCIÓN
-# ---------------------------------------------------------
-# Este endpoint devolvía únicamente la información guardada
-# en memoria dentro de EXECUTIONS_DB.
-# Ya no es suficiente porque:
-# - no consulta el estado real en Airflow
-# - no calcula el progreso real
-# - no devuelve el estado real de las tasks
-# Lo dejamos comentado como referencia histórica.
-#
-# @app.get("/executions/{execution_id}")
-# def get_execution(execution_id: str):
-#     execution = EXECUTIONS_DB.get(execution_id)
-#
-#     if not execution:
-#         raise HTTPException(status_code=404, detail=f"Execution '{execution_id}' not found")
-#
-#     return execution
 
 
 # ---------------------------------------------------------
@@ -415,8 +383,34 @@ def get_execution(execution_id: str):
         progress_pct = round((finished_tasks / total_tasks) * 100, 2) if total_tasks > 0 else 0
 
         # 5. Actualizar la ejecución interna con datos reales
-        execution["status"] = airflow_run.get("state", execution.get("status"))
+        # execution["status"] = airflow_run.get("state", execution.get("status"))
+        #execution["progress_pct"] = progress_pct
+        #execution["steps"] = [
+            #{
+            #    "task_id": t.get("task_id"),
+            #    "state": t.get("state")
+            #}
+            #for t in tasks
+        #]
+        # 5. Actualizar la ejecución interna con datos reales
+        airflow_state = airflow_run.get("state", execution.get("status"))
+        control_state = execution.get("control_state")
+
+        # status es el estado visible para el frontend.
+        #
+        # Si el usuario ha pedido Pause o Stop desde el frontend,
+        # respetamos control_state para que Airflow no pise ese estado
+        # con su estado interno "running".
+        #
+        # Si no hay ninguna orden manual activa, usamos el estado real
+        # que devuelve Airflow.
+        if control_state in ["Paused", "Aborted"]:
+            execution["status"] = control_state
+        else:
+            execution["status"] = airflow_state
+
         execution["progress_pct"] = progress_pct
+
         execution["steps"] = [
             {
                 "task_id": t.get("task_id"),
@@ -575,3 +569,171 @@ def get_execution_task_logs(execution_id: str, task_id: str):
         if hasattr(e, "response") and e.response is not None:
             print("Detalle del error:", e.response.text)
         raise HTTPException(status_code=502, detail="Could not retrieve task logs from Airflow")
+
+
+# ---------------------------------------------------------
+# ENDPOINTS DE CONTROL DE EJECUCIÓN
+# ---------------------------------------------------------
+# Estos endpoints permiten que los botones del frontend controlen
+# manualmente una ejecución ya creada.
+#
+# Diferencia entre status y control_state:
+#
+# - status:
+#   Estado visible/general que se devuelve al frontend.
+#   Sirve para mostrar Running, Paused, Aborted, success, failed, etc.
+#
+# - control_state:
+#   Estado de control interno solicitado por el usuario.
+#   Lo consultará Airflow antes de lanzar el siguiente modelo.
+#
+#   Running -> Airflow puede continuar ejecutando modelos.
+#   Paused  -> Airflow debe esperar antes de lanzar el siguiente modelo.
+#   Aborted -> Airflow debe detener el workflow.
+# ---------------------------------------------------------
+
+
+# ---------------------------------------------------------
+# PAUSE
+# ---------------------------------------------------------
+# Este endpoint se llamará cuando el usuario pulse el botón Pause.
+# No mata el modelo que ya está ejecutándose.
+# Lo que hace es marcar la ejecución como Paused.
+# Después, Airflow consultará control_state antes de lanzar
+# el siguiente modelo. Si ve Paused, esperará.
+# ---------------------------------------------------------
+@app.post("/executions/{execution_id}/pause")
+def pause_execution(execution_id: str):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Execution '{execution_id}' not found"
+        )
+
+    if execution.get("status", "").lower() in ["success", "finished", "failed", "error", "aborted"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Execution is already finished and cannot be paused"
+        )
+
+    # status es el estado visible para el frontend.
+    execution["status"] = "Paused"
+
+    # control_state es la orden interna que consultará Airflow.
+    execution["control_state"] = "Paused"
+
+    return {
+        "message": "Execution pause requested",
+        "execution_id": execution_id,
+        "status": execution["status"],
+        "control_state": execution["control_state"]
+    }
+
+
+# ---------------------------------------------------------
+# RESUME
+# ---------------------------------------------------------
+# Este endpoint se llamará cuando la ejecución esté pausada y el usuario vuelva a pulsar Play.
+# Resume significa "reanudar".
+# Cambia control_state de Paused a Running.
+# Con esto, Airflow deja de esperar y puede lanzar el siguiente modelo.
+# ---------------------------------------------------------
+@app.post("/executions/{execution_id}/resume")
+def resume_execution(execution_id: str):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Execution '{execution_id}' not found"
+        )
+
+    if execution.get("control_state") != "Paused":
+        raise HTTPException(
+            status_code=400,
+            detail="Execution is not paused"
+        )
+
+    # status vuelve a mostrarse como Running en el frontend.
+    execution["status"] = "Running"
+
+    # control_state vuelve a Running para que Airflow continúe.
+    execution["control_state"] = "Running"
+
+    return {
+        "message": "Execution resumed",
+        "execution_id": execution_id,
+        "status": execution["status"],
+        "control_state": execution["control_state"]
+    }
+
+
+# ---------------------------------------------------------
+# STOP
+# ---------------------------------------------------------
+# Este endpoint se llamará cuando el usuario pulse Stop.
+# Marca la ejecución como Aborted.
+# A partir de este estado, el frontend solo debería permitir Restart.
+# Airflow, cuando consulte control_state, verá Aborted y no deberá
+# seguir lanzando nuevos modelos.
+# ---------------------------------------------------------
+@app.post("/executions/{execution_id}/stop")
+def stop_execution(execution_id: str):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Execution '{execution_id}' not found"
+        )
+
+    # status visible para el frontend.
+    execution["status"] = "Aborted"
+
+    # control_state interno para que Airflow detenga el workflow.
+    execution["control_state"] = "Aborted"
+
+    return {
+        "message": "Execution stop requested",
+        "execution_id": execution_id,
+        "status": execution["status"],
+        "control_state": execution["control_state"]
+    }
+
+
+# ---------------------------------------------------------
+# CONTROL
+# ---------------------------------------------------------
+# Este endpoint lo consultará Airflow antes de lanzar cada modelo.
+# Sirve para saber si debe:
+# - continuar normalmente,
+# - esperar porque la ejecución está pausada,
+# - abortar porque el usuario ha pulsado Stop.
+# El frontend no necesita usarlo directamente.
+# Está pensado para la comunicación interna Backend-Airflow.
+# ---------------------------------------------------------
+@app.get("/executions/{execution_id}/control")
+def get_execution_control_state(execution_id: str):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Execution '{execution_id}' not found"
+        )
+
+    return {
+        "execution_id": execution_id,
+
+        # status es el estado general/visible de la ejecución.
+        "status": execution.get("status"),
+
+        # control_state es la orden real de control.
+        # Este campo es el que Airflow debe consultar.
+        "control_state": execution.get(
+            "control_state",
+            execution.get("status", "Running")
+        )
+    }
