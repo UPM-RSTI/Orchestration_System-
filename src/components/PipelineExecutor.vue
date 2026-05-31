@@ -11,7 +11,7 @@ const showToast = ref(false);
 const toastSimulationId = ref('');
 const toastAction = ref('');
 
-const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
+const BACKEND_URL = 'http://localhost:5667';
 let statusCheckInterval: any = null;
 
 onMounted(() => {

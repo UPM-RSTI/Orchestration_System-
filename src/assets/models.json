@@ -210,7 +210,7 @@
   {
     "id": "m10",
     "name": "Potential Risk Calculation",
-    "desc": "Analítico predictivo. Calcula riesgo hipotético basado en un CKT alternativo y parámetros what-if.",
+    "desc": "Predictive analytics. Calculates hypothetical risk based on an alternative CKT and what-if parameters.",
     "inputs": ["CKT Alternative", "What-if parameters"],
     "outputs": ["Hypothetical Risk", "Risk Trends"],
     "intermediate": ["Trend variance"],
@@ -233,7 +233,7 @@
   {
     "id": "m11",
     "name": "CKT Determination",
-    "desc": "Priorización de activos y servicios críticos basándose en el CKT base y contexto misional.",
+    "desc": "Prioritizes critical assets and services based on the baseline CKT and the mission context.",
     "inputs": ["CKT Baseline", "Mission Context"],
     "outputs": ["Prioritized Assets"],
     "intermediate": ["Centrality score"],
@@ -255,7 +255,7 @@
   {
     "id": "m12",
     "name": "Pipeline Execution Control",
-    "desc": "Orquestación maestra. Controla la ejecución de DAGs sobre diferentes CKTs.",
+    "desc": "Master orchestration. Controls the execution of DAGs across different CKTs.",
     "inputs": ["Pipeline DAG", "CKTs"],
     "outputs": ["Execution Traces"],
     "intermediate": ["State locks"],
@@ -277,7 +277,7 @@
   {
     "id": "m13",
     "name": "CKT Characterisation - Baseline",
-    "desc": "Genera el modelo estructural base versionado a partir de la arquitectura y activos.",
+    "desc": "Generates the versioned baseline structural model from the architecture and asset inventory.",
     "inputs": ["Architecture specs", "Asset list"],
     "outputs": ["CKT Baseline"],
     "intermediate": ["Topology graph"],
@@ -299,7 +299,7 @@
   {
     "id": "m14",
     "name": "CKT Characterisation - Alternative",
-    "desc": "Construye un CKT alternativo aplicando modificaciones al Baseline.",
+    "desc": "Builds an alternative CKT by applying modifications to the baseline.",
     "inputs": ["CKT Baseline", "Modifications"],
     "outputs": ["CKT Alternative"],
     "intermediate": ["Delta diffs"],
@@ -321,7 +321,7 @@
   {
     "id": "m15",
     "name": "CKT Characterisation - Excursions",
-    "desc": "Exploración What-if: Inyecta cambios hipotéticos en masa a la arquitectura.",
+    "desc": "What-if exploration: injects hypothetical changes into the architecture at scale.",
     "inputs": ["CKT Alternative", "Hypothesis rules"],
     "outputs": ["CKT Excursion"],
     "intermediate": ["Rule validations"],
@@ -343,7 +343,7 @@
   {
     "id": "m16",
     "name": "Analytical Pipeline (DAG) Builder",
-    "desc": "Modelo estructural de ejecución. Transforma dependencias de modelos en un Pipeline DAG ejecutable.",
+    "desc": "Execution-oriented structural model. Transforms model dependencies into an executable Pipeline DAG.",
     "inputs": ["Models list", "Dependencies"],
     "outputs": ["Pipeline DAG"],
     "intermediate": ["Topological sort"],
@@ -365,7 +365,7 @@
   {
     "id": "m17",
     "name": "Pipeline Execution State",
-    "desc": "Monitoriza eventos de ejecución y gestiona estados (CREATED, RUNNING, etc).",
+    "desc": "Monitors execution events and manages states (CREATED, RUNNING, etc.).",
     "inputs": ["Execution Traces"],
     "outputs": ["Current State"],
     "intermediate": ["Event queue"],
@@ -387,7 +387,7 @@
   {
     "id": "m18",
     "name": "Scenario Comparison",
-    "desc": "Compara múltiples CKTs y resultados de escenarios generando heatmaps de diferencias.",
+    "desc":  "Compares multiple CKTs and scenario results, generating heatmaps of the differences.",
     "inputs": ["Hypothetical Risk", "CKT Excursion"],
     "outputs": ["Scenario Comparatives"],
     "intermediate": ["Distance matrix"],
@@ -409,7 +409,7 @@
   {
     "id": "m19",
     "name": "Reporting",
-    "desc": "Consolida metadatos y resultados analíticos en informes estructurados finales.",
+    "desc": "Consolidate metadata and analytical results into final structured reports.",
     "inputs": ["Overall Score", "Scenario Comparatives"],
     "outputs": ["Structured Report"],
     "intermediate": ["Report templates"],
@@ -432,7 +432,7 @@
   {
     "id": "m20",
     "name": "Opportunity Discovery",
-    "desc": "Descubre Cyber Opportunities evaluando CKT, vectores e hipótesis.",
+    "desc": "Discovers Cyber Opportunities by evaluating the CKT, vectors, and hypotheses.",
     "inputs": ["CKT Alternative", "Threat Likelihood vectors"],
     "outputs": ["Cyber Opportunities"],
     "intermediate": ["Vulnerability clusters"],
@@ -454,7 +454,7 @@
   {
     "id": "m21",
     "name": "Opportunity Assessment",
-    "desc": "Evalúa oportunidades según utilidad, coste, riesgo y viabilidad.",
+    "desc": "Assesses opportunities in terms of utility, cost, risk, and feasibility.",
     "inputs": ["Cyber Opportunities"],
     "outputs": ["Opportunity Assessment Score"],
     "intermediate": ["Utility weights"],
@@ -477,7 +477,7 @@
   {
     "id": "m22",
     "name": "Opportunity Window Identification",
-    "desc": "Identifica ventanas temporales óptimas para actuar según el assessment.",
+    "desc": "Identifies optimal time windows for action based on the assessment.",
     "inputs": ["Opportunity Assessment Score", "Current State"],
     "outputs": ["Optimal Time Windows"],
     "intermediate": ["Time series forecast"],
@@ -494,6 +494,71 @@
     "outputConfig": {
       "variables": "window_start, window_end",
       "visualization": "Timeline"
+    }
+  }
+  ,
+  {
+    "id": "m23",
+    "name": "Alert Translator",
+    "desc": "Normalizes a raw SIEM alert using an operator-defined configuration object. It extracts the normalized alert fields, assigns incremental alert IDs, preserves payload context, and produces a normalized alert collection.",
+    "inputs": [
+      "Raw SIEM alert"
+    ],
+    "outputs": [
+      "Normalized alerts",
+      "Number of normalized alerts"
+    ],
+    "compatibleInputs": [],
+    "compatibleOutputs": [
+      "m24"
+    ],
+    "execution_path": "/translator",
+    "parameters": {
+      "siem_name": "",
+      "input_format": "",
+      "name_field": "",
+      "description_field": "",
+      "ttps_field": "",
+      "alert_type_field": "",
+      "acceptable_risk_field": "",
+      "payload_context_fields": [
+        ""
+      ]
+    },
+    "execution": {
+      "mode": "Single Run",
+      "duration": 1,
+      "intervention": "Fully Automated"
+    },
+    "outputConfig": {
+      "variables": "num_alerts, alerts.id, alerts.name, alerts.description, alerts.ttps, alerts.alert_type, alerts.acceptable_risk, alerts.payload_context",
+      "visualization": "Table"
+    }
+  },
+  {
+    "id": "m24",
+    "name": "Engage Mapper",
+    "desc": "Maps the normalized alert collection to MITRE Engage. It uses alert_type to select the Goal, TTPs to identify candidate Activities, and acceptable_risk to label each Activity as recommended or not_recommended according to CVSS-derived exposure scores.",
+    "inputs": [
+      "Normalized alerts"
+    ],
+    "outputs": [
+      "MITRE Engage recommendation"
+    ],
+    "compatibleInputs": [
+      "m23"
+    ],
+    "compatibleOutputs": [],
+    "execution_path": "/engage-mapper",
+    "parameters": {},
+    "execution": {
+      "mode": "Single Run",
+      "duration": 1,
+      "intervention": "Fully Automated"
+    },
+    "outputConfig": {
+      "variables": "input_alert_id, input_alert_name, goal_id, goal_name, acceptable_risk, approaches, activities, activity_exposure, recommendation.status",
+      "visualization": "Graph, Table"
     }
   }
 ]

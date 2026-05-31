@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import pipelinesData from '../assets/pipelines.json';
 
@@ -19,7 +19,7 @@ const showToast = ref(false);
 const toastPipelineId = ref('');
 const toastAction = ref('');
 
-const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
+const BACKEND_URL = 'http://localhost:5667';
 const availableModels = ref<any[]>([]);
 
 const loadModels = async () => {
@@ -64,13 +64,192 @@ const openModal = (config: any) => {
 const closeModal = () => { showModal.value = false; };
 
 const selectLibraryModel = (model: any) => { selectedLibraryModel.value = model; selectedCanvasNode.value = null; };
-const selectCanvasNode = (node: any) => { selectedCanvasNode.value = node; selectedLibraryModel.value = null; };
+const selectCanvasNode = (node: any) => {
+  selectedCanvasNode.value = node;
+  selectedLibraryModel.value = null;
+
+  if (isM23Node(node)) {
+    ensureM23Structure(node);
+  }
+};
 
 const formatParamLabel = (key: string) => {
   const formatted = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
   return formatted.includes('Weight') || formatted.includes('Depth') || formatted.includes('Factor') || formatted.includes('Level') 
     ? formatted : `${formatted} Weight`;
 };
+
+// ==========================================
+// ¡PEGA ESTE BLOQUE JUSTO AQUÍ DEBAJO!
+// ==========================================
+
+const getNodeModelId = (node: any) => {
+  return String(
+    node?.id ??
+    node?.node_type ??
+    node?.modelId ??
+    ''
+  ).trim().toLowerCase();
+};
+
+const isM23Node = (node: any) => {
+  const modelId = getNodeModelId(node);
+  return modelId === 'm23' || (node?.name || '').trim() === 'Alert Translator';
+};
+
+const ensureM23Structure = (node: any) => {
+  if (!node) return;
+
+  if (!node.parameters) node.parameters = {};
+  if (!node.executionInput) node.executionInput = {};
+
+  node.parameters.siem_name ??= '';
+  node.parameters.input_format ??= '';
+  node.parameters.name_field ??= '';
+  node.parameters.description_field ??= '';
+  node.parameters.ttps_field ??= '';
+  node.parameters.alert_type_field ??= '';
+  node.parameters.max_cvss_base_score_field ??= '';
+  node.parameters.max_impact_subscore_field ??= '';
+  node.parameters.max_exploitability_subscore_field ??= '';
+  node.parameters.payload_context_fields ??= [];
+
+  node.executionInput.alert_file_name ??= '';
+  node.executionInput.alert_json ??= {};
+};
+
+const importJsonFile = (
+  event: Event,
+  targetObj: any,
+  targetKey: string,
+  fileNameKey?: string
+) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file || !targetObj) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result as string);
+      targetObj[targetKey] = parsed;
+      if (fileNameKey) targetObj[fileNameKey] = file.name;
+      console.log('=== importJsonFile ===');
+      console.log('targetKey:', targetKey);
+      console.log('targetObj after import:', JSON.parse(JSON.stringify(targetObj)));
+      console.log('selectedCanvasNode after import:', JSON.parse(JSON.stringify(selectedCanvasNode.value)));
+      isDirty.value = true;
+    } catch {
+      openModal({
+        title: 'Invalid JSON',
+        message: 'The selected file is not a valid JSON file.',
+        buttonText: 'Continue',
+        action: closeModal
+      });
+    }
+  };
+  reader.readAsText(file);
+};
+
+const importTranslatorParameters = (event: Event) => {
+  if (!selectedCanvasNode.value) return;
+  ensureM23Structure(selectedCanvasNode.value);
+
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result as string);
+
+      selectedCanvasNode.value.parameters.siem_name = parsed.siem_name ?? '';
+      selectedCanvasNode.value.parameters.input_format = parsed.input_format ?? '';
+      selectedCanvasNode.value.parameters.name_field = parsed.name_field ?? '';
+      selectedCanvasNode.value.parameters.description_field = parsed.description_field ?? '';
+      selectedCanvasNode.value.parameters.ttps_field = parsed.ttps_field ?? '';
+      selectedCanvasNode.value.parameters.alert_type_field = parsed.alert_type_field ?? '';
+      selectedCanvasNode.value.parameters.max_cvss_base_score_field = parsed.max_cvss_base_score_field ?? '';
+      selectedCanvasNode.value.parameters.max_impact_subscore_field = parsed.max_impact_subscore_field ?? '';
+      selectedCanvasNode.value.parameters.max_exploitability_subscore_field = parsed.max_exploitability_subscore_field ?? '';
+      selectedCanvasNode.value.parameters.payload_context_fields = Array.isArray(parsed.payload_context_fields)
+        ? parsed.payload_context_fields
+        : [];
+
+      isDirty.value = true;
+    } catch {
+      openModal({
+        title: 'Invalid JSON',
+        message: 'The selected parameters file is not a valid JSON file.',
+        buttonText: 'Continue',
+        action: closeModal
+      });
+    }
+  };
+  reader.readAsText(file);
+};
+
+const exportTranslatorParameters = () => {
+  if (!selectedCanvasNode.value) return;
+  ensureM23Structure(selectedCanvasNode.value);
+
+  const payload = {
+    siem_name: selectedCanvasNode.value.parameters.siem_name,
+    input_format: selectedCanvasNode.value.parameters.input_format,
+    name_field: selectedCanvasNode.value.parameters.name_field,
+    description_field: selectedCanvasNode.value.parameters.description_field,
+    ttps_field: selectedCanvasNode.value.parameters.ttps_field,
+    alert_type_field: selectedCanvasNode.value.parameters.alert_type_field,
+    max_cvss_base_score_field: selectedCanvasNode.value.parameters.max_cvss_base_score_field,
+    max_impact_subscore_field: selectedCanvasNode.value.parameters.max_impact_subscore_field,
+    max_exploitability_subscore_field: selectedCanvasNode.value.parameters.max_exploitability_subscore_field,
+    payload_context_fields: selectedCanvasNode.value.parameters.payload_context_fields
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${selectedCanvasNode.value.instanceId || selectedCanvasNode.value.id || 'm23'}_parameters.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+const addPayloadContextField = () => {
+  if (!selectedCanvasNode.value) return;
+  ensureM23Structure(selectedCanvasNode.value);
+  selectedCanvasNode.value.parameters.payload_context_fields.push('');
+  isDirty.value = true;
+};
+
+const removePayloadContextField = (index: number) => {
+  if (!selectedCanvasNode.value) return;
+  selectedCanvasNode.value.parameters.payload_context_fields.splice(index, 1);
+  isDirty.value = true;
+};
+
+const prettyTranslatorParameters = computed(() => {
+  if (!selectedCanvasNode.value || !isM23Node(selectedCanvasNode.value)) return '{}';
+  ensureM23Structure(selectedCanvasNode.value);
+
+  return JSON.stringify(
+    {
+      siem_name: selectedCanvasNode.value.parameters.siem_name,
+      input_format: selectedCanvasNode.value.parameters.input_format,
+      name_field: selectedCanvasNode.value.parameters.name_field,
+      description_field: selectedCanvasNode.value.parameters.description_field,
+      ttps_field: selectedCanvasNode.value.parameters.ttps_field,
+      alert_type_field: selectedCanvasNode.value.parameters.alert_type_field,
+      max_cvss_base_score_field: selectedCanvasNode.value.parameters.max_cvss_base_score_field,
+      max_impact_subscore_field: selectedCanvasNode.value.parameters.max_impact_subscore_field,
+      max_exploitability_subscore_field: selectedCanvasNode.value.parameters.max_exploitability_subscore_field,
+      payload_context_fields: selectedCanvasNode.value.parameters.payload_context_fields
+    },
+    null,
+    2
+  );
+});
 
 // --- ALERTAS DE NAVEGACIÓN ---
 const handleBackOrCancel = () => {
@@ -210,9 +389,13 @@ const onDrop = (event: DragEvent) => {
       newNodeInstance.x = coords.x;
       newNodeInstance.y = coords.y;
 
+      if (getNodeModelId(newNodeInstance) === 'm23') {
+        ensureM23Structure(newNodeInstance);
+      }
+
       canvasNodes.value.push(newNodeInstance);
-      selectCanvasNode(newNodeInstance); 
-      isDirty.value = true;
+      selectCanvasNode(newNodeInstance);
+            isDirty.value = true;
     }
   }
 };
@@ -247,7 +430,10 @@ const loadPipelineData = async (id: string) => {
         const data = await response.json();
         const rawPipes = Array.isArray(data) ? data : Object.values(data);
         // 👇 NUEVO: Les ponemos la etiqueta de solo lectura
-        backendPipes = rawPipes.map(p => ({ ...p, is_readonly: true })); 
+        backendPipes = rawPipes.map(p => ({
+          ...p,
+          is_readonly: p.pipeline_id !== 'PIPE-ENGAGE-001'
+        }));
       }
     } catch (e) {
       console.warn("No se pudo conectar al backend para leer pipelines.");
@@ -266,21 +452,31 @@ const loadPipelineData = async (id: string) => {
       pipelineId.value = existingPipeline.pipeline_id || existingPipeline.name;
       pipelineStatus.value = existingPipeline.pipeline_status || 'planned';
       isReadonly.value = existingPipeline.is_readonly === true;
+      if (pipelineId.value === 'PIPE-ENGAGE-001') {
+      isReadonly.value = false;
+      }
       const rawNodes = existingPipeline.pipeline_nodes || existingPipeline.nodes || [];
       canvasNodes.value = rawNodes.map((node: any, index: number) => {
-        const modelId = node.node_type || node.modelId || node.id;
-        const baseModel = availableModels.value.find(m => m.id === modelId) || {}; // Ahora sí los encontrará
+      const modelId = node.node_type || node.modelId || node.id;
+      const baseModel = availableModels.value.find(m => m.id === modelId) || {};
 
-        return {
-          ...baseModel, // Trae parameters, execution y outputConfig del models.json
-          ...node,      // Sobrescribe con los datos específicos de este pipeline
-          instanceId: node.node_id || node.instanceId || `node-${Date.now()}-${index}`,
-          name: node.node_name || node.name || baseModel.name || 'Unknown Node',
-          parameters: node.node_parameters || node.parameters || baseModel.parameters || {},
-          x: node.x !== undefined ? node.x : 100 + (index * 260),
-          y: node.y !== undefined ? node.y : 200
-        };
-      });
+      const hydratedNode = {
+        ...baseModel,
+        ...node,
+        instanceId: node.node_id || node.instanceId || `node-${Date.now()}-${index}`,
+        name: node.node_name || node.name || baseModel.name || 'Unknown Node',
+        parameters: node.node_parameters || node.parameters || baseModel.parameters || {},
+        executionInput: node.execution_input || node.executionInput || {},
+        x: node.x !== undefined ? node.x : 100 + (index * 260),
+        y: node.y !== undefined ? node.y : 200
+      };
+
+      if (getNodeModelId(hydratedNode) === 'm23') {
+        ensureM23Structure(hydratedNode);
+      }
+
+      return hydratedNode;
+    });
 
       // --- ARREGLO 2: REHIDRATAR LAS CONEXIONES ---
       // Traducimos del esquema nuevo al esquema visual del Front
@@ -317,17 +513,24 @@ onMounted(async () => {
 onUnmounted(() => { window.removeEventListener('keydown', handleKeyDown); });
 
 const buildPipelinePayload = () => {
-  return {
+  const payload = {
     name: pipelineId.value,
     nodes: canvasNodes.value.map((node: any) => ({
       id: String(node.instanceId),
-      modelId: node.id || node.node_type
+      modelId: node.id || node.node_type,
+      node_parameters: node.parameters || {},
+      execution_input: node.executionInput || {}
     })),
     edges: connections.value.map((conn: any) => ({
       source: String(conn.source),
       target: String(conn.target)
     }))
   };
+
+  console.log('=== buildPipelinePayload ===');
+  console.log(JSON.parse(JSON.stringify(payload)));
+
+  return payload;
 };
 
 const validatePipelineWithBackend = async () => {
@@ -377,6 +580,12 @@ const createExecutionInBackend = async () => {
 };
 
 const savePipeline = async (navigateBack = true) => {
+  console.log('=== savePipeline clicked ===');
+  console.log('pipelineId:', pipelineId.value);
+  console.log('isReadonly:', isReadonly.value);
+  console.log('isDirty:', isDirty.value);
+  console.log('selectedCanvasNode:', JSON.parse(JSON.stringify(selectedCanvasNode.value)));
+  console.log('canvasNodes:', JSON.parse(JSON.stringify(canvasNodes.value)));
   if (isReadonly.value) {
     isDirty.value = false;
     if (navigateBack) router.push('/');
@@ -456,6 +665,8 @@ const savePipeline = async (navigateBack = true) => {
   } else {
     currentPipelines.push(currentPipelineData);
   }
+  console.log('=== currentPipelineData before localStorage ===');
+  console.log(JSON.parse(JSON.stringify(currentPipelineData)));
 
   localStorage.setItem('pipelines_user_db', JSON.stringify(currentPipelines));
   isDirty.value = false;
@@ -537,8 +748,8 @@ const handleOverview = () => {
 <template>
   <div class="add-pipeline-view">
     <nav class="breadcrumbs">
-      <span>Simulation Environment</span> &gt; 
-      <span>Available Pipelines</span> &gt; 
+      <span>Simulation Environment</span> &gt;
+      <span>Available Pipelines</span> &gt;
       <span class="active">{{ pipelineId }}</span>
     </nav>
 
@@ -548,101 +759,495 @@ const handleOverview = () => {
     </div>
 
     <div class="stepper-container">
-      <div class="step completed"><div class="circle">1</div><span class="step-label">Problems</span></div><div class="step-line"></div>
-      <div class="step completed"><div class="circle">2</div><span class="step-label">Mission Characterization</span></div><div class="step-line"></div>
-      <div class="step active"><div class="circle">3</div><span class="step-label">Pipelines Design</span></div>
+      <div class="step completed">
+        <div class="circle">1</div>
+        <span class="step-label">Problems</span>
+      </div>
+      <div class="step-line"></div>
+
+      <div class="step completed">
+        <div class="circle">2</div>
+        <span class="step-label">Mission Characterization</span>
+      </div>
+      <div class="step-line"></div>
+
+      <div class="step active">
+        <div class="circle">3</div>
+        <span class="step-label">Pipelines Design</span>
+      </div>
     </div>
 
     <div class="pipeline-header">
-      <h2 
-        contenteditable="true" 
+      <h2
+        contenteditable="true"
         class="editable-h2"
         v-text="pipelineId"
         @blur="updatePipelineName"
         @keydown.enter.prevent="handleEnter"
       ></h2>
-      
+
       <div class="pipeline-actions">
-        <button class="btn-outline-teal" @click="handleBackOrCancel"><img src="/actions/Close.svg"> Cancel</button>
-        <button class="btn-primary" :class="{ 'disabled': isReadonly }" @click="savePipeline(false)"><img src="/actions/Save.svg"> Save Changes</button>
-        <button class="btn-outline-teal" @click="exportPipeline"><img src="/actions/Export.svg"> Export</button>
-        <button class="btn-outline-teal" @click="runPipeline"><img src="/actions/Play.svg"> Execute</button>
+        <button class="btn-outline-teal" @click="handleBackOrCancel">
+          <img src="/actions/Close.svg" />
+          Cancel
+        </button>
+        <button class="btn-primary" :class="{ disabled: isReadonly }" @click="savePipeline(false)">
+          <img src="/actions/Save.svg" />
+          Save Changes
+        </button>
+        <button class="btn-outline-teal" @click="exportPipeline">
+          <img src="/actions/Export.svg" />
+          Export
+        </button>
+        <button class="btn-outline-teal" @click="runPipeline">
+          <img src="/actions/Play.svg" />
+          Execute
+        </button>
       </div>
     </div>
 
     <div class="designer-layout">
-      
       <div class="designer-main">
         <div class="panel-box models-box">
-          <div class="box-header"><h3>Available Models</h3><p>Drag and drop the entities to add items to the mission.</p></div>
+          <div class="box-header">
+            <h3>Available Models</h3>
+            <p>Drag and drop the entities to add items to the mission.</p>
+          </div>
+
           <div class="models-list">
-            <div v-for="model in availableModels" :key="model.id" class="model-item" :class="{ 'is-selected': selectedLibraryModel?.id === model.id }" draggable="true" @dragstart="onDragStart($event, model)" @click="selectLibraryModel(model)">
+            <div
+              v-for="model in availableModels"
+              :key="model.id"
+              class="model-item"
+              :class="{ 'is-selected': selectedLibraryModel?.id === model.id }"
+              draggable="true"
+              @dragstart="onDragStart($event, model)"
+              @click="selectLibraryModel(model)"
+            >
               <strong>{{ model.name }}</strong> - {{ model.desc }}
             </div>
           </div>
         </div>
 
         <div class="panel-box canvas-box">
-          <div class="box-header"><h3>Mission Analysis Pipeline Viewer</h3></div>
-          <div class="canvas-area" ref="canvasRef" @dragover.prevent @drop="onDrop" @mousedown.self="onCanvasMouseDown" @mousemove="onCanvasMouseMove" @mouseup="onCanvasMouseUp" @mouseleave="onCanvasMouseUp">
+          <div class="box-header">
+            <h3>Mission Analysis Pipeline Viewer</h3>
+          </div>
+
+          <div
+            class="canvas-area"
+            ref="canvasRef"
+            @dragover.prevent
+            @drop="onDrop"
+            @mousedown.self="onCanvasMouseDown"
+            @mousemove="onCanvasMouseMove"
+            @mouseup="onCanvasMouseUp"
+            @mouseleave="onCanvasMouseUp"
+          >
             <div class="canvas-controls">
-              <div class="search-wrapper"><button class="search-icon" @click="showSearch = !showSearch"><img src="/Search.svg" alt="Search"></button><input v-if="showSearch" v-model="canvasSearchQuery" type="text" placeholder="Find model..." class="canvas-search-input"/></div>
-              <button @click="zoomIn">+</button><button @click="zoomOut">-</button>
+              <div class="search-wrapper">
+                <button class="search-icon" @click="showSearch = !showSearch">
+                  <img src="/Search.svg" alt="Search" />
+                </button>
+                <input
+                  v-if="showSearch"
+                  v-model="canvasSearchQuery"
+                  type="text"
+                  placeholder="Find model..."
+                  class="canvas-search-input"
+                />
+              </div>
+
+              <button @click="zoomIn">+</button>
+              <button @click="zoomOut">-</button>
               <button @click="toggleFullscreen">⛶</button>
             </div>
 
-            <div class="canvas-content" :style="{ transform: `translate(${panX}px, ${panY}px) scale(${zoomLevel})` }">
+            <div
+              class="canvas-content"
+              :style="{ transform: `translate(${panX}px, ${panY}px) scale(${zoomLevel})` }"
+            >
               <svg class="connections-layer">
-                <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748B" /></marker></defs>
-                <path v-for="conn in connections" :key="conn.id" :d="calculatePath(conn.source, conn.target)" stroke="#64748B" stroke-width="2" fill="none" marker-end="url(#arrow)" />
-                <path v-if="isConnecting" :d="calculateTempPath()" stroke="#0F92A3" stroke-width="2" stroke-dasharray="5,5" fill="none" />
+                <defs>
+                  <marker
+                    id="arrow"
+                    viewBox="0 0 10 10"
+                    refX="8"
+                    refY="5"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748B" />
+                  </marker>
+                </defs>
+
+                <path
+                  v-for="conn in connections"
+                  :key="conn.id"
+                  :d="calculatePath(conn.source, conn.target)"
+                  stroke="#64748B"
+                  stroke-width="2"
+                  fill="none"
+                  marker-end="url(#arrow)"
+                />
+
+                <path
+                  v-if="isConnecting"
+                  :d="calculateTempPath()"
+                  stroke="#0F92A3"
+                  stroke-width="2"
+                  stroke-dasharray="5,5"
+                  fill="none"
+                />
               </svg>
 
-              <div v-for="node in canvasNodes" :key="node.instanceId" class="canvas-node" :class="{ 'node-active': selectedCanvasNode?.instanceId === node.instanceId, 'node-dimmed': isNodeDimmed(node.name || node.node_name) }" :style="{ top: node.y + 'px', left: node.x + 'px' }" @mousedown.stop="onNodeMouseDown(node, $event)">
+              <div
+                v-for="node in canvasNodes"
+                :key="node.instanceId"
+                class="canvas-node"
+                :class="{
+                  'node-active': selectedCanvasNode?.instanceId === node.instanceId,
+                  'node-dimmed': isNodeDimmed(node.name || node.node_name)
+                }"
+                :style="{ top: node.y + 'px', left: node.x + 'px' }"
+                @mousedown.stop="onNodeMouseDown(node, $event)"
+              >
                 <div class="port port-in" @mouseup.stop="finishConnection(node)"></div>
                 {{ node.name || node.node_name }}
                 <div class="port port-out" @mousedown.stop="startConnection(node, $event)"></div>
               </div>
             </div>
-            <div v-if="canvasNodes.length === 0" class="empty-canvas-text">Drop models here...</div>
+
+            <div v-if="canvasNodes.length === 0" class="empty-canvas-text">
+              Drop models here...
+            </div>
           </div>
         </div>
       </div>
 
       <aside v-if="selectedLibraryModel" class="side-panel lib-panel">
-        <div class="side-panel-header"><h3>{{ selectedLibraryModel.name }}</h3><button class="close-btn" @click="selectedLibraryModel = null">✕</button></div>
-        <p class="panel-desc">{{ selectedLibraryModel.desc }}</p>
-        <div class="config-section" v-if="selectedLibraryModel.inputs"><h4>Input Data Samples</h4><span class="tag-gray" v-for="tag in selectedLibraryModel.inputs" :key="tag">{{ tag }}</span></div>
-        <div class="config-section" v-if="selectedLibraryModel.outputs"><h4>Output Data Samples</h4><span class="tag-gray" v-for="tag in selectedLibraryModel.outputs" :key="tag">{{ tag }}</span></div>
-        <div class="config-section" v-if="selectedLibraryModel.intermediate"><h4>Intermediate Variables and Parameters</h4><div class="tags-row"><span class="tag-gray" v-for="tag in selectedLibraryModel.intermediate" :key="tag">{{ tag }}</span></div></div>
-        <div class="diagram-section"><div class="arrow">⟶</div><div class="diagram-box"><strong>{{ selectedLibraryModel.name }}</strong></div><div class="arrow">⟶</div></div>
-        <div class="compatibility-grid">
-          <div v-if="selectedLibraryModel.compatibleInputs"><h4>Compatible Inputs</h4><span class="tag-gray" v-for="tag in selectedLibraryModel.compatibleInputs" :key="tag">{{ tag }}</span></div>
-          <div v-if="selectedLibraryModel.compatibleOutputs"><h4>Compatible Output</h4><span class="tag-gray" v-for="tag in selectedLibraryModel.compatibleOutputs" :key="tag">{{ tag }}</span></div>
+        <div class="side-panel-header">
+          <h3>{{ selectedLibraryModel.name }}</h3>
+          <button class="close-btn" @click="selectedLibraryModel = null">✕</button>
         </div>
-        <div class="config-section code-preview" v-if="selectedLibraryModel.jsonFormat"><h4>Input Data Model Format</h4><pre><code>{{ selectedLibraryModel.jsonFormat }}</code></pre></div>
+
+        <p class="panel-desc">{{ selectedLibraryModel.desc }}</p>
+
+        <div class="config-section" v-if="selectedLibraryModel.inputs">
+          <h4>Input Data Samples</h4>
+          <span class="tag-gray" v-for="tag in selectedLibraryModel.inputs" :key="tag">
+            {{ tag }}
+          </span>
+        </div>
+
+        <div class="config-section" v-if="selectedLibraryModel.outputs">
+          <h4>Output Data Samples</h4>
+          <span class="tag-gray" v-for="tag in selectedLibraryModel.outputs" :key="tag">
+            {{ tag }}
+          </span>
+        </div>
+
+        <div class="config-section" v-if="selectedLibraryModel.intermediate">
+          <h4>Intermediate Variables and Parameters</h4>
+          <div class="tags-row">
+            <span class="tag-gray" v-for="tag in selectedLibraryModel.intermediate" :key="tag">
+              {{ tag }}
+            </span>
+          </div>
+        </div>
+
+        <div class="diagram-section">
+          <div class="arrow">⟶</div>
+          <div class="diagram-box">
+            <strong>{{ selectedLibraryModel.name }}</strong>
+          </div>
+          <div class="arrow">⟶</div>
+        </div>
+
+        <div class="compatibility-grid">
+          <div v-if="selectedLibraryModel.compatibleInputs">
+            <h4>Compatible Inputs</h4>
+            <span
+              class="tag-gray"
+              v-for="tag in selectedLibraryModel.compatibleInputs"
+              :key="tag"
+            >
+              {{ tag }}
+            </span>
+          </div>
+
+          <div v-if="selectedLibraryModel.compatibleOutputs">
+            <h4>Compatible Output</h4>
+            <span
+              class="tag-gray"
+              v-for="tag in selectedLibraryModel.compatibleOutputs"
+              :key="tag"
+            >
+              {{ tag }}
+            </span>
+          </div>
+        </div>
+
+        <div class="config-section code-preview" v-if="selectedLibraryModel.jsonFormat">
+          <h4>Input Data Model Format</h4>
+          <pre><code>{{ selectedLibraryModel.jsonFormat }}</code></pre>
+        </div>
       </aside>
 
       <aside v-if="selectedCanvasNode" class="side-panel config-panel">
-        <div class="side-panel-header"><h3>Configuration Panel</h3><button class="close-btn" @click="selectedCanvasNode = null">✕</button></div>
-        <div class="config-group">
-          <h4 class="group-title">Analysis Model</h4>
-          <div class="form-field"><label>Name</label><input type="text" v-model="selectedCanvasNode.name" class="input-text" /></div>
-          <div class="slider-field" v-for="(val, key) in selectedCanvasNode.parameters" :key="key">
-            <div class="slider-labels"><span>{{ formatParamLabel(key as string) }}:</span><strong>{{ Number(selectedCanvasNode.parameters[key]).toFixed(1) }}</strong></div>
-            <input type="range" v-model.number="selectedCanvasNode.parameters[key]" min="0" max="1" step="0.1" class="slider-input" />
+        <div class="side-panel-header">
+          <h3>Configuration Panel</h3>
+          <button class="close-btn" @click="selectedCanvasNode = null">✕</button>
+        </div>
+
+        <div v-if="isM23Node(selectedCanvasNode)" class="m23-config-wrapper">
+          <div class="config-card">
+            <h4 class="group-title">Execution Input</h4>
+
+            <div class="form-field">
+              <label>Input File Path</label>
+              <div class="file-row">
+                <input
+                  class="input-text"
+                  type="text"
+                  :value="selectedCanvasNode.executionInput?.alert_file_name || ''"
+                  placeholder="Select alert JSON file"
+                  readonly
+                />
+                <label class="browse-btn">
+                  Browse
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    @change="importJsonFile($event, selectedCanvasNode.executionInput, 'alert_json', 'alert_file_name')"
+                  />
+                </label>
+              </div>
+              <small class="helper-text">Maximum file size: 10 MB.</small>
+            </div>
+          </div>
+
+          <div class="config-card">
+            <h4 class="group-title">Alert Translator Parameters</h4>
+            <p class="helper-text">
+              Select a model to configure its parameters. You can import a parameter configuration
+              or create one manually and export it for future use.
+            </p>
+
+            <div class="form-field">
+              <label class="browse-btn secondary">
+                Import Parameters
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  @change="importTranslatorParameters"
+                />
+              </label>
+            </div>
+
+            <div class="form-field">
+              <label>Siem Name</label>
+              <input
+                v-model="selectedCanvasNode.parameters.siem_name"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Input Format</label>
+              <input
+                v-model="selectedCanvasNode.parameters.input_format"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Name Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.name_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Description Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.description_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Ttps Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.ttps_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Alert Type Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.alert_type_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Max CVSS Base Score Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.max_cvss_base_score_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Max Impact Subscore Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.max_impact_subscore_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <label>Max Exploitability Subscore Field</label>
+              <input
+                v-model="selectedCanvasNode.parameters.max_exploitability_subscore_field"
+                class="input-text"
+                type="text"
+              />
+            </div>
+
+            <div class="form-field">
+              <div class="field-header">
+                <label>Payload Context Fields</label>
+                <button class="mini-btn" type="button" @click="addPayloadContextField">+</button>
+              </div>
+
+              <div
+                v-for="(field, index) in selectedCanvasNode.parameters.payload_context_fields"
+                :key="index"
+                class="array-row"
+              >
+                <input
+                  v-model="selectedCanvasNode.parameters.payload_context_fields[index]"
+                  class="input-text"
+                  type="text"
+                />
+                <button class="mini-btn danger" type="button" @click="removePayloadContextField(index)">
+                  x
+                </button>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label>Parameters JSON</label>
+              <textarea
+                class="input-textarea"
+                :value="prettyTranslatorParameters"
+                readonly
+                rows="12"
+              ></textarea>
+            </div>
+
+            <div class="form-field">
+              <button
+                class="browse-btn secondary full-width"
+                type="button"
+                @click="exportTranslatorParameters"
+              >
+                Export Parameters
+              </button>
+            </div>
           </div>
         </div>
+
+        <div v-else class="config-group">
+          <h4 class="group-title">Analysis Model</h4>
+
+          <div class="form-field">
+            <label>Name</label>
+            <input type="text" v-model="selectedCanvasNode.name" class="input-text" />
+          </div>
+
+          <div
+            class="slider-field"
+            v-for="(val, key) in selectedCanvasNode.parameters"
+            :key="key"
+          >
+            <div class="slider-labels">
+              <span>{{ formatParamLabel(key as string) }}:</span>
+              <strong>{{ Number(selectedCanvasNode.parameters[key]).toFixed(1) }}</strong>
+            </div>
+            <input
+              type="range"
+              v-model.number="selectedCanvasNode.parameters[key]"
+              min="0"
+              max="1"
+              step="0.1"
+              class="slider-input"
+            />
+          </div>
+        </div>
+
         <div class="config-group" v-if="selectedCanvasNode.execution">
           <h4 class="group-title">Simulation Model</h4>
-          <div class="form-field"><label>Execution Mode</label><select v-model="selectedCanvasNode.execution.mode" class="input-select"><option>Single Run</option><option>Monte Carlo</option></select></div>
-          <div class="form-field"><label>Duration (Hours)</label><input type="number" v-model.number="selectedCanvasNode.execution.duration" class="input-text" min="1"/></div>
-          <div class="form-field"><label>Level of Human Intervention</label><select v-model="selectedCanvasNode.execution.intervention" class="input-select"><option>Fully Automated</option><option>Semi Automated</option><option>Full Human Supervision</option></select></div>
+
+          <div class="form-field">
+            <label>Execution Mode</label>
+            <select v-model="selectedCanvasNode.execution.mode" class="input-select">
+              <option>Single Run</option>
+              <option>Monte Carlo</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label>Duration (Hours)</label>
+            <input
+              type="number"
+              v-model.number="selectedCanvasNode.execution.duration"
+              class="input-text"
+              min="1"
+            />
+          </div>
+
+          <div class="form-field">
+            <label>Level of Human Intervention</label>
+            <select v-model="selectedCanvasNode.execution.intervention" class="input-select">
+              <option>Fully Automated</option>
+              <option>Semi Automated</option>
+              <option>Full Human Supervision</option>
+            </select>
+          </div>
         </div>
+
         <div class="config-group" v-if="selectedCanvasNode.outputConfig">
           <h4 class="group-title">Output Configuration</h4>
-          <div class="form-field"><label>Variables</label><select class="input-select"><option>{{ selectedCanvasNode.outputConfig.variables }}</option></select></div>
-          <div class="form-field"><label>Visualization Preferences</label><select class="input-select"><option>{{ selectedCanvasNode.outputConfig.visualization }}</option></select></div>
+
+          <div class="form-field">
+            <label>Variables</label>
+            <select class="input-select">
+              <option>{{ selectedCanvasNode.outputConfig.variables }}</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label>Visualization Preferences</label>
+            <select class="input-select">
+              <option>{{ selectedCanvasNode.outputConfig.visualization }}</option>
+            </select>
+          </div>
         </div>
       </aside>
     </div>
@@ -654,16 +1259,33 @@ const handleOverview = () => {
             <h3>{{ modalConfig.title }}</h3>
             <button class="close-btn" @click="closeModal">✕</button>
           </div>
+
           <div class="modal-body">
-            <svg class="warning-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 2L1 21h22L12 2z" fill="#F59E0B" stroke="#F59E0B" stroke-width="2" stroke-linejoin="round"/>
-              <path d="M12 9v5" stroke="white" stroke-width="2" stroke-linecap="round"/>
-              <path d="M12 17v.01" stroke="white" stroke-width="2" stroke-linecap="round"/>
+            <svg
+              class="warning-icon"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M12 2L1 21h22L12 2z"
+                fill="#F59E0B"
+                stroke="#F59E0B"
+                stroke-width="2"
+                stroke-linejoin="round"
+              />
+              <path d="M12 9v5" stroke="white" stroke-width="2" stroke-linecap="round" />
+              <path d="M12 17v.01" stroke="white" stroke-width="2" stroke-linecap="round" />
             </svg>
             <p v-html="modalConfig.message"></p>
           </div>
+
           <div class="modal-footer">
-            <button class="btn-primary" @click="modalConfig.action">{{ modalConfig.buttonText }}</button>
+            <button class="btn-primary" @click="modalConfig.action">
+              {{ modalConfig.buttonText }}
+            </button>
           </div>
         </div>
       </div>
@@ -673,20 +1295,30 @@ const handleOverview = () => {
       <transition name="toast-slide">
         <div v-if="showToast" class="success-toast">
           <div class="toast-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#65A30D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#65A30D"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
               <polyline points="22 4 12 14.01 9 11.01"></polyline>
             </svg>
           </div>
+
           <div class="toast-content">
             <h4>Success</h4>
             <p><strong>{{ toastPipelineId }}</strong> {{ toastAction }}</p>
           </div>
+
           <button class="toast-close" @click="showToast = false">✕</button>
         </div>
       </transition>
     </Teleport>
-
   </div>
 </template>
 
@@ -887,5 +1519,90 @@ const handleOverview = () => {
 .toast-slide-leave-to {
   opacity: 0;
   transform: translateX(30px);
+}
+
+
+.m23-config-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.config-card {
+  background: #fff;
+  border: 1px solid #d9e2ec;
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.file-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.browse-btn {
+  background: #11b5c9;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 18px;
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.browse-btn.secondary {
+  background: white;
+  color: #11b5c9;
+  border: 1px solid #11b5c9;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.helper-text {
+  color: #7b8794;
+  font-size: 13px;
+}
+
+.field-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.array-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.mini-btn {
+  min-width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: #11b5c9;
+  color: white;
+  cursor: pointer;
+}
+
+.mini-btn.danger {
+  background: #e5e7eb;
+  color: #334155;
+}
+
+.input-textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #d1d9e6;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+  font-family: monospace;
+  background: #f8fafc;
 }
 </style>

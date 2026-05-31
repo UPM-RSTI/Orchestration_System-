@@ -9,7 +9,7 @@ const simulationId = route.params.id as string;
 const simulation = ref<any>(null);
 const pipeline = ref<any>(null);
 
-const BACKEND_URL = 'http://labserver05.lab.dit.upm.es:5667';
+const BACKEND_URL = 'http://localhost:5667';
 const executionData = ref<any>(null);
 
 const selectedTaskId = ref<string | null>(null);

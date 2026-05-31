@@ -16,6 +16,6 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5668,
-    allowedHosts: ['labserver05.lab.dit.upm.es']
+    allowedHosts: ['localhost']
   }
 })

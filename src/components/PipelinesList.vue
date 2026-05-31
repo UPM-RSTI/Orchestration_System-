@@ -30,7 +30,7 @@ const syncDatabase = () => {
 // 4. Traemos los pipelines del backend
 const fetchPipelines = async () => {
   try {
-    const response = await fetch('http://138.4.27.55:5667/pipelines/all'); 
+    const response = await fetch('http://localhost:5667/pipelines/all'); 
     if (response.ok) {
       const data = await response.json();
       
