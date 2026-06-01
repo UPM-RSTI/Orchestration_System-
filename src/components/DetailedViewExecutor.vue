@@ -550,6 +550,61 @@ const executionStepStatusMap = computed(() => {
   return statusMap;
 });
 
+const isEngagePipeline = computed(() => {
+  const pId =
+    simulation.value?.pipeline_id ||
+    simulation.value?.pipeline_name ||
+    pipeline.value?.pipeline_id ||
+    pipeline.value?.name ||
+    '';
+
+  return pId === 'PIPE-ENGAGE-001';
+});
+
+const getExecutionStepByModel = (modelId: string) => {
+  return executionData.value?.steps?.find((step: any) => step.modelId === modelId) || null;
+};
+
+const translatorStep = computed(() => getExecutionStepByModel('m23'));
+const mapperStep = computed(() => getExecutionStepByModel('m24'));
+
+const translatorExecutionInput = computed(() => {
+  return translatorStep.value?.execution_input || {};
+});
+
+const translatorResult = computed(() => {
+  return translatorStep.value?.result || null;
+});
+
+const mapperResult = computed(() => {
+  return mapperStep.value?.result || null;
+});
+
+const normalizedAlerts = computed(() => {
+  return translatorResult.value?.output?.["Normalized alerts"] || [];
+});
+
+const normalizedAlertsCount = computed(() => {
+  return (
+    translatorResult.value?.output?.["Number of normalized alerts"] ??
+    normalizedAlerts.value.length ??
+    0
+  );
+});
+
+const engageRecommendation = computed(() => {
+  return mapperResult.value?.output?.["MITRE Engage recommendation"] || null;
+});
+
+const prettyJson = (value: any) => {
+  try {
+    return JSON.stringify(value ?? {}, null, 2);
+  } catch {
+    return '{}';
+  }
+};
+
+
 const getNodeStatusClass = (node: any) => {
   if (!node) return '';
   const expectedTaskId = buildExpectedTaskId(node);
@@ -683,7 +738,10 @@ const aggregatedData = computed(() => {
           </div>
         </div>
 
+
+        <!-- STEPS + ENGAGE -->
         <div class="bottom-row">
+
           <div class="panel steps-panel">
             <h3>Simulation Steps</h3>
             <div class="steps-list" v-if="actualPipelineNodes.length > 0">
@@ -699,29 +757,103 @@ const aggregatedData = computed(() => {
             </div>
           </div>
 
-          <div class="panel chart-panel">
-            <h3>Simulation Resource Usage</h3>
-            <div class="chart-legend">
-              <span>CPU Usage = 14%</span>
-              <span>Airflow Memory = 35% (1.4 / 4 GB)</span>
-              <span>Network I/O = 12/20 Mbps</span>
-            </div>
-            
-            <div class="chart-area">
-              <div class="y-axis">
-                <span>50</span><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span>
+          <div v-if="isEngagePipeline" class="panel engage-results-panel">
+              <h3>Execution Results</h3>
+
+              <div class="engage-results-grid">
+                <div class="data-group engage-results-group">
+                  <label>Execution Input</label>
+
+                  <div class="engage-card">
+                    <div class="engage-row">
+                      <strong>Imported file:</strong>
+                      <span>{{ translatorExecutionInput.alert_file_name || 'No file imported' }}</span>
+                    </div>
+
+                    <div class="engage-json-block">
+                      <div class="engage-json-title">Raw SIEM Alert</div>
+                      <pre>{{ prettyJson(translatorExecutionInput.alert_json || {}) }}</pre>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="data-group engage-results-group">
+                  <label>Translator Output</label>
+
+                  <div class="engage-card">
+                    <div class="engage-row">
+                      <strong>Normalized alerts:</strong>
+                      <span>{{ normalizedAlertsCount }}</span>
+                    </div>
+
+                    <div v-if="normalizedAlerts.length > 0" class="engage-table-wrapper">
+                      <table class="engage-table">
+                        <thead>
+                          <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th>TTPs</th>
+                            <th>Alert Type</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="(alert, index) in normalizedAlerts" :key="alert.id || index">
+                            <td>{{ alert.id }}</td>
+                            <td>{{ alert.name }}</td>
+                            <td>{{ alert.description }}</td>
+                            <td>
+                              <span v-if="Array.isArray(alert.ttps)">
+                                {{ alert.ttps.join(', ') }}
+                              </span>
+                              <span v-else>
+                                {{ alert.ttps }}
+                              </span>
+                            </td>
+                            <td>{{ alert.alert_type }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div v-else class="engage-empty">
+                      No normalized alerts available yet.
+                    </div>
+
+                    <div class="engage-json-block">
+                      <div class="engage-json-title">Translator raw output</div>
+                      <pre>{{ prettyJson(translatorResult?.output || {}) }}</pre>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="data-group engage-results-group">
+                  <label>Engage Mapper Output</label>
+
+                  <div class="engage-card">
+                    <div v-if="engageRecommendation" class="engage-json-block">
+                      <div class="engage-json-title">MITRE Engage recommendation</div>
+                      <pre>{{ prettyJson(engageRecommendation) }}</pre>
+                    </div>
+
+                    <div v-else class="engage-empty">
+                      No Engage recommendation available yet.
+                    </div>
+
+                    <div class="engage-json-block">
+                      <div class="engage-json-title">Mapper raw output</div>
+                      <pre>{{ prettyJson(mapperResult?.output || {}) }}</pre>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <svg viewBox="0 0 500 150" preserveAspectRatio="none" class="mock-chart-svg">
-                <path d="M0,150 L0,120 L40,60 L80,110 L120,80 L140,100 L170,40 L190,80 L220,50 L250,100 L260,70 L290,120 L310,60 L340,110 L360,120 L380,70 L400,100 L420,50 L450,80 L480,20 L500,60 L500,150 Z" fill="#4B6A88" />
-                <line x1="0" y1="30" x2="500" y2="30" stroke="#E2E8F0" stroke-width="1" />
-                <line x1="0" y1="60" x2="500" y2="60" stroke="#E2E8F0" stroke-width="1" />
-                <line x1="0" y1="90" x2="500" y2="90" stroke="#E2E8F0" stroke-width="1" />
-                <line x1="0" y1="120" x2="500" y2="120" stroke="#E2E8F0" stroke-width="1" />
-              </svg>
             </div>
-          </div>
+
         </div>
       </div>
+
+
+
 
       <div class="right-col panel">
         <h3>Simulation Overview</h3>
@@ -756,42 +888,7 @@ const aggregatedData = computed(() => {
           </div>
         </div>
 
-        <div class="data-group">
-          <label>Execution Error traces</label>
-          <div class="error-table-container">
-            <div class="search-box">
-              <select><option>Search</option></select>
-            </div>
-            <table class="error-table">
-              <thead>
-                <tr>
-                  <th>Timestamp</th>
-                  <th>Error ID</th>
-                  <th>Error Type</th>
-                  <th>Error Name</th>
-                  <th>Error Level</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>2025-11-20T<br>11:33:03+00:00</td>
-                  <td>000-000-001</td>
-                  <td>Error Type</td>
-                  <td>Error Name</td>
-                  <td>Low</td>
-                </tr>
-                <tr>
-                  <td>2025-11-20T<br>11:33:03+00:00</td>
-                  <td>000-000-002</td>
-                  <td>Error Type</td>
-                  <td>Error Name</td>
-                  <td>Low</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
+        
         <div class="data-group logs-group">
           <label>Execution Logs</label>
           <div class="logs-container">

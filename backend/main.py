@@ -8,6 +8,7 @@ import os
 import urllib.parse
 from pathlib import Path
 from uuid import uuid4
+from typing import Optional
 
 app = FastAPI()
 app.add_middleware(
@@ -77,6 +78,13 @@ class ExecutionCreateRequest(BaseModel):
     pipelineName: str
     nodes: list[PipelineNode]
     edges: list[PipelineEdge]
+
+
+
+class StepResultUpdateRequest(BaseModel):
+    model_id: Optional[str] = None
+    status: str = "success"
+    result: dict[str, Any] = Field(default_factory=dict)
 
 
 @app.get("/")
@@ -332,7 +340,8 @@ def create_execution(payload: ExecutionCreateRequest):
                 "modelId": node["modelId"],
                 "node_parameters": node["node_parameters"],
                 "execution_input": node["execution_input"],
-                "status": "queued"
+                "status": "queued",
+                "result": None
             }
             for node in resolved_nodes
         ],
@@ -350,6 +359,52 @@ def create_execution(payload: ExecutionCreateRequest):
         "message": f"Execution created and forwarded to Airflow for DAG {dag_id}",
         **execution
     }
+
+
+# ---------------------------------------------------------
+# ENDPOINT PARA GUARDAR EL RESULTADO DE UN STEP
+# ---------------------------------------------------------
+@app.post("/executions/{execution_id}/steps/{node_id}/result")
+def update_step_result(execution_id: str, node_id: str, payload: StepResultUpdateRequest):
+    execution = EXECUTIONS_DB.get(execution_id)
+
+    if not execution:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Execution '{execution_id}' not found"
+        )
+
+    target_step = None
+    for step in execution.get("steps", []):
+        if step.get("id") == node_id:
+            target_step = step
+            break
+
+    if not target_step:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Step '{node_id}' not found in execution '{execution_id}'"
+        )
+
+    if payload.model_id:
+        target_step["modelId"] = payload.model_id
+
+    target_step["status"] = payload.status
+    target_step["result"] = payload.result
+
+    print("\n===== RESULTADO DE STEP GUARDADO =====")
+    print("execution_id:", execution_id)
+    print("node_id:", node_id)
+    print(json.dumps(target_step, indent=2, ensure_ascii=False))
+    print("======================================\n")
+
+    return {
+        "message": "Step result updated",
+        "execution_id": execution_id,
+        "node_id": node_id,
+        "step": target_step
+    }
+
 
 # ---------------------------------------------------------
 # ENDPOINT PARA CONSULTAR EL ESTADO REAL DE UNA EJECUCIÓN
@@ -393,10 +448,10 @@ def get_execution(execution_id: str):
             "Content-Type": "application/json"
         }
 
-        # AÑADIR ESTA LÍNEA PARA CODIFICAR EL ID
+        # 2. Codificar dag_run_id
         safe_run_id = urllib.parse.quote(dag_run_id)
 
-        # 2. Consultar el estado del Dag Run (USAR safe_run_id)
+        # 3. Consultar el estado del Dag Run
         run_response = requests.get(
             f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{safe_run_id}",
             headers=headers
@@ -404,7 +459,7 @@ def get_execution(execution_id: str):
         run_response.raise_for_status()
         airflow_run = run_response.json()
 
-        # 3. Consultar las task instances reales (USAR safe_run_id)
+        # 4. Consultar las task instances reales
         tasks_response = requests.get(
             f"{base_url}/api/v2/dags/{dag_id}/dagRuns/{safe_run_id}/taskInstances",
             headers=headers
@@ -413,33 +468,15 @@ def get_execution(execution_id: str):
         airflow_tasks = tasks_response.json()
         tasks = airflow_tasks.get("task_instances", []) if isinstance(airflow_tasks, dict) else airflow_tasks
 
-        # 4. Calcular progreso real
+        # 5. Calcular progreso real
         total_tasks = len(tasks)
         finished_tasks = sum(1 for t in tasks if t.get("state") == "success")
         progress_pct = round((finished_tasks / total_tasks) * 100, 2) if total_tasks > 0 else 0
 
-        # 5. Actualizar la ejecución interna con datos reales
-        # execution["status"] = airflow_run.get("state", execution.get("status"))
-        #execution["progress_pct"] = progress_pct
-        #execution["steps"] = [
-            #{
-            #    "task_id": t.get("task_id"),
-            #    "state": t.get("state")
-            #}
-            #for t in tasks
-        #]
-        # 5. Actualizar la ejecución interna con datos reales
+        # 6. Actualizar estado visible de la ejecución
         airflow_state = airflow_run.get("state", execution.get("status"))
         control_state = execution.get("control_state")
 
-        # status es el estado visible para el frontend.
-        #
-        # Si el usuario ha pedido Pause o Stop desde el frontend,
-        # respetamos control_state para que Airflow no pise ese estado
-        # con su estado interno "running".
-        #
-        # Si no hay ninguna orden manual activa, usamos el estado real
-        # que devuelve Airflow.
         if control_state in ["Paused", "Aborted"]:
             execution["status"] = control_state
         else:
@@ -447,14 +484,32 @@ def get_execution(execution_id: str):
 
         execution["progress_pct"] = progress_pct
 
-        execution["steps"] = [
-            {
-                "task_id": t.get("task_id"),
-                "state": t.get("state")
-            }
+        # 7. Construir índice task_id -> state
+        tasks_index = {
+            t.get("task_id"): t.get("state")
             for t in tasks
-        ]
+        }
 
+        # 8. Actualizar los steps SIN perder su estructura original
+        for step in execution.get("steps", []):
+            step_id = step.get("id")
+            model_id = step.get("modelId")
+
+            if step_id and model_id:
+                expected_task_id = f"ejecutar_{str(model_id).lower()}_{step_id}"
+                airflow_step_state = tasks_index.get(expected_task_id)
+
+                # Nuevos campos
+                step["airflow_task_id"] = expected_task_id
+                step["airflow_state"] = airflow_step_state
+
+                # Campos legacy para que el frontend siga pintando como antes
+                step["task_id"] = expected_task_id
+                step["state"] = airflow_step_state
+
+                # Status general del step
+                if airflow_step_state:
+                    step["status"] = airflow_step_state
         return execution
 
     except requests.exceptions.RequestException as e:
