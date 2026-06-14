@@ -686,6 +686,9 @@ const aggregatedData = computed(() => {
         <button class="btn-action" :class="{ disabled: !canDelete }" @click="handleDelete">
           <img src="/actions/Delete.svg" alt="Delete"> Delete
         </button>
+        <button class="btn-action" @click="$router.push(`/execution/simulations/${simulationId}/results`)">
+          Results
+        </button>
       </div>
     </div>
 

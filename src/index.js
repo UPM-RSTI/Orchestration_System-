@@ -5,6 +5,7 @@ import PipelinesList from './components/PipelinesList.vue';
 import PipelineDesigner from './components/PipelineDesigner.vue';
 import PipelineExecutor from './components/PipelineExecutor.vue';
 import DetailedViewExecutor from './components/DetailedViewExecutor.vue';
+import ResultsView from './components/ResultsView.vue';
 
 const routes = [
   {
@@ -35,7 +36,12 @@ const routes = [
     path: '/execution/simulations/:id',
     name: 'DetailedViewExecutor',
     component: DetailedViewExecutor 
-  }
+  },
+  {
+  path: '/execution/simulations/:id/results',
+  name: 'ResultsView',
+  component: ResultsView
+}
 ];
 
 const router = createRouter({
