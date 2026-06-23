@@ -79,10 +79,6 @@ const formatParamLabel = (key: string) => {
     ? formatted : `${formatted} Weight`;
 };
 
-// ==========================================
-// ¡PEGA ESTE BLOQUE JUSTO AQUÍ DEBAJO!
-// ==========================================
-
 const getNodeModelId = (node: any) => {
   return String(
     node?.id ??

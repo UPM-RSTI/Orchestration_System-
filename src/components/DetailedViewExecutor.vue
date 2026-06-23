@@ -88,11 +88,21 @@ const stopPolling = () => {
   }
 };
 
-const buildExpectedTaskId = (node: any) => {
+/*const buildExpectedTaskId = (node: any) => {
   const modelPart = node.node_type || node.modelId || node.id;
   const rawNodePart = String(node.node_id || node.instanceId || node.id);
   const shortNodePart = rawNodePart.slice(-4);
   return `ejecutar_${modelPart}_${shortNodePart}`;
+};
+
+*/
+
+const buildExpectedTaskId = (node: any) => {
+  const modelPart = (node.node_type || node.modelId || node.id || '').toLowerCase();
+  const rawNodePart = String(node.node_id || node.instanceId || node.id);
+  
+  // Usamos el ID completo tal y como lo genera el dag_factory.py de Airflow
+  return `ejecutar_${modelPart}_${rawNodePart}`;
 };
 
 const selectNodeAndLoadLogs = async (node: any) => {
@@ -326,9 +336,16 @@ const handlePlay = async () => {
   // CASO 2: si está Ready, crea una ejecución nueva como ya hacía antes.
   if (canPlay.value) {
     try {
-      const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+      /*const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
         id: String(node.instanceId || node.id || node.node_id),
         modelId: node.id || node.node_type || node.modelId
+      }));
+      */
+      const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+        id: String(node.instanceId || node.id || node.node_id),
+        modelId: node.id || node.node_type || node.modelId,
+        node_parameters: node.parameters || node.node_parameters || {},
+        execution_input: node.executionInput || node.execution_input || {}
       }));
 
       const rawEdges = pipeline.value?.pipeline_connections || pipeline.value?.edges || [];
@@ -466,11 +483,17 @@ const handleRestart = async () => {
   if (!isConfirmed) return;
 
   try {
-    const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+    /*const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
       id: String(node.instanceId || node.id || node.node_id),
       modelId: node.id || node.node_type || node.modelId
     }));
-
+    */
+   const nodesPayload = actualPipelineNodes.value.map((node: any) => ({
+      id: String(node.instanceId || node.id || node.node_id),
+      modelId: node.id || node.node_type || node.modelId,
+      node_parameters: node.parameters || node.node_parameters || {},
+      execution_input: node.executionInput || node.execution_input || {}
+    }));
     const rawEdges = pipeline.value?.pipeline_connections || pipeline.value?.edges || [];
     const edgesPayload = rawEdges.map((conn: any) => ({
       source: String(conn.source || conn.source_node_id),
@@ -558,7 +581,7 @@ const isEngagePipeline = computed(() => {
     pipeline.value?.name ||
     '';
 
-  return pId === 'PIPE-ENGAGE-001';
+  return pId === 'PIPE-ENGAGE-001' || pId === 'PIPE-CASO2';
 });
 
 const getExecutionStepByModel = (modelId: string) => {
@@ -663,9 +686,15 @@ const aggregatedData = computed(() => {
     </div>
 
     <div class="header-actions">
-      <h2>
-        {{ simulationId }} 
-        <span class="text-gray fw-normal">
+     <h2 class="text-2xl font-bold text-slate-800">
+        <span class="text-sky-700" style="color: #0369a1;">
+          {{ executionData?.pipeline_name || simulation?.pipeline_name || pipeline?.pipeline_id || 'Unknown Pipeline' }}
+        </span>
+        <span class="mx-2" style="color: #94a3b8; margin-left: 8px; margin-right: 8px;">/</span>
+        
+        <span>{{ simulationId }}</span>
+        
+        <span class="text-gray fw-normal" style="font-size: 1rem; color: #64748b; font-weight: normal; margin-left: 8px;">
           ({{ simulation?.mission_characterization_id || 'MS-SILENTNODE-2025-01' }})
         </span>
       </h2>

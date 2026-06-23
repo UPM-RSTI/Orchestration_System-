@@ -21,8 +21,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-#MODELS_PATH = Path("/home/labadmin/ECYSAP-EYE/src/assets/models.json")
-#PIPELINES_PATH = Path("/home/labadmin/ECYSAP-EYE/src/assets/pipelines.json")
 BASE_DIR = Path(__file__).resolve().parent.parent
 MODELS_PATH = BASE_DIR / "src" / "assets" / "models.json"
 PIPELINES_PATH = BASE_DIR / "src" / "assets" / "pipelines.json"
