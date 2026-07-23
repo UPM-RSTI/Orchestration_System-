@@ -1,6 +1,3 @@
-Copia **todo este bloque** y pégalo directamente en tu archivo `README.md` de VS Code:
-
-````markdown
 # Orchestration System TFM
 
 This repository contains the implementation developed for the Master's Thesis on the design and development of a cybersecurity model orchestration system.
@@ -506,4 +503,3 @@ Its purpose is to provide a functional basis for orchestrating cybersecurity mod
 This repository is intended for academic and research purposes.
 
 A specific licence file should be added if the project is to be redistributed or reused outside this context.
-````
