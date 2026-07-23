@@ -1,0 +1,21 @@
+{
+  "Normalized alerts": [
+    {
+      "id": 1,
+      "name": "Fallback Alert: No data provided",
+      "ttps": [],
+      "alert_type": "expose",
+      "description": "Fallback Alert: No data provided",
+      "payload_context": [
+        {
+          "field": "rule.id",
+          "value": "fallback-123"
+        }
+      ],
+      "max_cvss_base_score": 7.5,
+      "max_impact_subscore": 6.0,
+      "max_exploitability_subscore": 3.0
+    }
+  ],
+  "Number of normalized alerts": 1
+}
